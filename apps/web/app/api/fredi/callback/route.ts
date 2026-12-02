@@ -11,7 +11,7 @@ export async function POST(request: Request) {
   const authorized = isCallbackAuthorized(request.headers.get("authorization"));
 
   if (!authorized) {
-    if (parsed.ok) recordUnauthorizedCallback(parsed.value);
+    if (parsed.ok) await recordUnauthorizedCallback(parsed.value);
     return NextResponse.json({ error: "Unauthorized." }, { status: 401 });
   }
 
@@ -19,7 +19,7 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: parsed.error }, { status: 400 });
   }
 
-  const result = handleCallback(parsed.value);
+  const result = await handleCallback(parsed.value);
   return NextResponse.json(result.body, { status: result.status });
 }
 

@@ -2,15 +2,14 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
-import type { MenuItem, Order, PlaceOrderRequest, ShopSnapshot } from "@/lib/types";
+import type { MenuItem, Order, PlaceOrderRequest } from "@/lib/types";
 import { CartPanel } from "./CartPanel";
 import { CheckoutForm } from "./CheckoutForm";
 import { MenuList } from "./MenuList";
 import { OrderTimeline } from "./OrderTimeline";
 import {
   buildCartLine,
-  isShopSnapshot,
-  ordersMatchRequest,
+  readAccessToken,
   readErrorDetail,
   readOrderId,
   readPlacedOrder,
@@ -21,17 +20,12 @@ import {
 import styles from "./customer.module.css";
 
 const POLL_MS = 2000;
-const ACTIVE_ORDER_STORAGE_KEY = "fredi-customer-order-id";
+const ACTIVE_ORDER_STORAGE_KEY = "fredi-customer-order";
 
-type PendingPlacement = {
-  customer: string;
-  address: string;
-  items: PlaceOrderRequest["items"];
-  excludeIds: string[];
-};
+type OrderAccess = { id: string; token: string };
 
 export function CustomerScreen() {
-  const [snapshot, setSnapshot] = useState<ShopSnapshot | null>(null);
+  const [menu, setMenu] = useState<MenuItem[] | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [cart, setCart] = useState<CartLine[]>([]);
   const [customer, setCustomer] = useState("");
@@ -40,49 +34,56 @@ export function CustomerScreen() {
   const [checkoutOpen, setCheckoutOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [placeError, setPlaceError] = useState<string | null>(null);
-  const [activeOrderId, setActiveOrderId] = useState<string | null>(null);
+  const [access, setAccess] = useState<OrderAccess | null>(null);
   const [placedOrder, setPlacedOrder] = useState<Order | null>(null);
-  const [pending, setPending] = useState<PendingPlacement | null>(null);
   const [fallbackDetails, setFallbackDetails] = useState<Record<string, string>>({});
   const requestSeq = useRef(0);
 
-  const loadShop = useCallback(async () => {
+  const loadMenu = useCallback(async () => {
     const seq = ++requestSeq.current;
     try {
-      const response = await fetch("/api/orders", { cache: "no-store" });
+      const response = await fetch("/api/menu", { cache: "no-store" });
       const payload = await readJson(response);
       if (seq !== requestSeq.current) return;
-      if (!response.ok) {
-        setLoadError(readErrorDetail(payload) ?? `Could not load orders (${response.status}).`);
+      const nextMenu = readMenu(payload);
+      if (!response.ok || !nextMenu) {
+        setLoadError(readErrorDetail(payload) ?? "Could not load the menu.");
         return;
       }
-      if (!isShopSnapshot(payload)) {
-        setLoadError("The shop response was not a snapshot.");
-        return;
-      }
-      setSnapshot(payload);
+      setMenu(nextMenu);
       setLoadError(null);
     } catch {
       if (seq !== requestSeq.current) return;
-      setLoadError("Could not load orders.");
+      setLoadError("Could not load the menu.");
+    }
+  }, []);
+
+  const loadOrder = useCallback(async (current: OrderAccess) => {
+    try {
+      const response = await fetch(`/api/orders/${encodeURIComponent(current.id)}`, {
+        cache: "no-store",
+        headers: { "X-Order-Token": current.token },
+      });
+      const payload = await readJson(response);
+      if (!response.ok) return;
+      const order = readPlacedOrder(payload);
+      const detail = readStatusDetail(payload);
+      if (order) setPlacedOrder(order);
+      if (order && detail && order.status === "dispatch_failed") {
+        setFallbackDetails((existing) => ({ ...existing, [order.id]: detail }));
+      }
+    } catch {
+      // The last status stays on screen until the next poll.
     }
   }, []);
 
   useEffect(() => {
-    void loadShop();
-    const timer = window.setInterval(() => {
-      void loadShop();
-    }, POLL_MS);
-    return () => window.clearInterval(timer);
-  }, [loadShop]);
+    void loadMenu();
+  }, [loadMenu]);
 
   useEffect(() => {
-    try {
-      const stored = sessionStorage.getItem(ACTIVE_ORDER_STORAGE_KEY);
-      if (stored) setActiveOrderId((current) => current ?? stored);
-    } catch {
-      // The timeline still follows an order placed in this view.
-    }
+    const saved = readSavedAccess();
+    if (saved) setAccess((current) => current ?? saved);
   }, []);
 
   useEffect(() => {
@@ -90,28 +91,22 @@ export function CustomerScreen() {
   }, [cart.length]);
 
   useEffect(() => {
-    if (!activeOrderId) return;
+    if (!access) return;
     try {
-      sessionStorage.setItem(ACTIVE_ORDER_STORAGE_KEY, activeOrderId);
+      sessionStorage.setItem(ACTIVE_ORDER_STORAGE_KEY, JSON.stringify(access));
     } catch {
-      // Ignore storage failures.
+      // The timeline still follows an order placed in this view.
     }
-  }, [activeOrderId]);
+  }, [access]);
 
   useEffect(() => {
-    if (activeOrderId || !pending || !snapshot) return;
-    const previous = new Set(pending.excludeIds);
-    const match = snapshot.orders
-      .filter(
-        (order) =>
-          !previous.has(order.id) &&
-          order.customer === pending.customer &&
-          order.address === pending.address &&
-          ordersMatchRequest(order, pending.items),
-      )
-      .sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0];
-    if (match) setActiveOrderId(match.id);
-  }, [activeOrderId, pending, snapshot]);
+    if (!access) return;
+    void loadOrder(access);
+    const timer = window.setInterval(() => {
+      void loadOrder(access);
+    }, POLL_MS);
+    return () => window.clearInterval(timer);
+  }, [access, loadOrder]);
 
   function addToCart(item: MenuItem, sizeId: string, toppingIds: string[], quantity: number) {
     const line = buildCartLine(item, sizeId, toppingIds, quantity);
@@ -161,52 +156,42 @@ export function CustomerScreen() {
 
     setSubmitting(true);
     setPlaceError(null);
-    setPending({
-      customer: request.customer,
-      address: request.address,
-      items: request.items,
-      excludeIds: snapshot?.orders.map((order) => order.id) ?? [],
-    });
 
     try {
       const response = await fetch("/api/orders", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          "X-Shop-Request": "1",
+        },
         body: JSON.stringify(request),
       });
       const payload = await readJson(response);
       if (!response.ok) {
-        setPending(null);
         setPlaceError(readErrorDetail(payload) ?? `Could not place the order (${response.status}).`);
         return;
       }
 
       const order = readPlacedOrder(payload);
       const id = readOrderId(payload);
+      const token = readAccessToken(payload);
       const detail = readStatusDetail(payload);
       if (order) setPlacedOrder(order);
-      if (id) {
-        setActiveOrderId(id);
-        setPending(null);
-      }
+      if (id && token) setAccess({ id, token });
       if (id && detail && (!order || order.status === "dispatch_failed")) {
         setFallbackDetails((current) => ({ ...current, [id]: detail }));
       }
       setCart([]);
       setNotes("");
       setCheckoutOpen(false);
-      void loadShop();
     } catch {
-      setPending(null);
       setPlaceError("Could not place the order.");
     } finally {
       setSubmitting(false);
     }
   }
 
-  const activeOrder =
-    snapshot?.orders.find((order) => order.id === activeOrderId) ??
-    (placedOrder && placedOrder.id === activeOrderId ? placedOrder : null);
+  const activeOrder = placedOrder && access && placedOrder.id === access.id ? placedOrder : null;
 
   const canPlace =
     !submitting &&
@@ -225,8 +210,8 @@ export function CustomerScreen() {
               {loadError}
             </p>
           ) : null}
-          {snapshot ? (
-            <MenuList menu={snapshot.menu} onAdd={addToCart} />
+          {menu ? (
+            <MenuList menu={menu} onAdd={addToCart} />
           ) : loadError ? null : (
             <p>Loading the menu.</p>
           )}
@@ -234,10 +219,10 @@ export function CustomerScreen() {
         {activeOrder ? (
           <OrderTimeline
             order={activeOrder}
-            events={snapshot?.events ?? []}
+            events={[]}
             fallbackDetail={fallbackDetails[activeOrder.id] ?? null}
           />
-        ) : activeOrderId ? (
+        ) : access ? (
           <section className={styles.section}>
             <h2 className={styles.heading}>Order status</h2>
             <p>Waiting for the order status.</p>
@@ -270,6 +255,27 @@ export function CustomerScreen() {
       </aside>
     </div>
   );
+}
+
+function readSavedAccess(): OrderAccess | null {
+  try {
+    const raw = sessionStorage.getItem(ACTIVE_ORDER_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed: unknown = JSON.parse(raw);
+    if (!parsed || typeof parsed !== "object") return null;
+    const record = parsed as { id?: unknown; token?: unknown };
+    if (typeof record.id !== "string" || typeof record.token !== "string") return null;
+    if (!record.id || !record.token) return null;
+    return { id: record.id, token: record.token };
+  } catch {
+    return null;
+  }
+}
+
+function readMenu(value: unknown): MenuItem[] | null {
+  if (!value || typeof value !== "object" || !("menu" in value)) return null;
+  const menu = (value as { menu: unknown }).menu;
+  return Array.isArray(menu) ? (menu as MenuItem[]) : null;
 }
 
 async function readJson(response: Response): Promise<unknown> {

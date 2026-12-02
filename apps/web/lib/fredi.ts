@@ -15,13 +15,13 @@ export async function wakeFredi(input: {
   event: WakeEvent;
   requestedStatus?: RequestedStatus;
 }): Promise<EventLogEntry> {
-  const context = getWakeContext(input.orderId);
+  const context = await getWakeContext(input.orderId);
   const callbackBase = readEnv("FREDI_PUBLIC_BASE_URL").replace(/\/+$/, "");
   const callbackUrl = callbackBase ? `${callbackBase}/api/fredi/callback` : "";
   const cannotCallBack = callbackUrl.length === 0;
 
   if (!context) {
-    return recordWakeResult({
+    return await recordWakeResult({
       orderId: input.orderId,
       event: input.event,
       ok: false,
@@ -31,7 +31,7 @@ export async function wakeFredi(input: {
   }
 
   if (input.event === "delivery.updated" && !input.requestedStatus) {
-    return recordWakeResult({
+    return await recordWakeResult({
       orderId: input.orderId,
       event: input.event,
       ok: false,
@@ -46,7 +46,7 @@ export async function wakeFredi(input: {
 
   const wakeUrl = readEnv("FREDI_WAKE_URL");
   if (!wakeUrl) {
-    return recordWakeResult({
+    return await recordWakeResult({
       orderId: input.orderId,
       event: input.event,
       ok: false,
@@ -67,7 +67,7 @@ export async function wakeFredi(input: {
   };
   const payload = buildWakePayload(input.event, input.requestedStatus, fields);
   if (!payload) {
-    return recordWakeResult({
+    return await recordWakeResult({
       orderId: input.orderId,
       event: input.event,
       ok: false,
@@ -80,7 +80,7 @@ export async function wakeFredi(input: {
     });
   }
   const attempt = await postWake(wakeUrl, payload, `Sent ${input.event}.`);
-  return recordWakeResult({
+  return await recordWakeResult({
     orderId: input.orderId,
     event: input.event,
     ok: attempt.ok,

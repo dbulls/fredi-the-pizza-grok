@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { wakeFredi } from "@/lib/fredi";
+import { requireOps } from "@/lib/ops-auth";
 import { getOrder, opsRequest } from "@/lib/store";
 
 export const runtime = "nodejs";
@@ -10,6 +11,9 @@ type RouteContext = {
 };
 
 export async function POST(request: Request, context: RouteContext) {
+  const denied = requireOps(request);
+  if (denied) return denied;
+
   const orderId = await readOrderId(context);
   if (!orderId) {
     return NextResponse.json({ error: "Unknown order." }, { status: 404 });
@@ -20,7 +24,7 @@ export async function POST(request: Request, context: RouteContext) {
     return NextResponse.json({ error: body.error }, { status: 400 });
   }
 
-  const decision = opsRequest(orderId, body.value);
+  const decision = await opsRequest(orderId, body.value);
   if (!decision.ok) {
     return NextResponse.json({ error: decision.error }, { status: decision.status });
   }
@@ -36,7 +40,9 @@ export async function POST(request: Request, context: RouteContext) {
     await wakeFredi({ orderId, event: wake.event });
   }
 
-  return NextResponse.json(getOrder(orderId));
+  return NextResponse.json(await getOrder(orderId), {
+    headers: { "Cache-Control": "private, no-store" },
+  });
 }
 
 async function readOrderId(context: RouteContext): Promise<string> {

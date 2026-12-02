@@ -135,6 +135,12 @@ export function readPlacedOrder(value: unknown): Order | null {
   return isOrder(nested) ? nested : null;
 }
 
+export function readAccessToken(value: unknown): string | null {
+  if (!value || typeof value !== "object") return null;
+  const token = (value as { accessToken?: unknown }).accessToken;
+  return typeof token === "string" && token.length > 0 && token.length <= 128 ? token : null;
+}
+
 export function readOrderId(value: unknown): string | null {
   if (isOrder(value)) return value.id;
   if (!value || typeof value !== "object") return null;

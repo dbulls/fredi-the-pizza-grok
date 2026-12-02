@@ -3,19 +3,20 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { DayShift, ScheduleView } from "@/lib/schedule";
 import type { DriverName, OpsOrderEvent, Order, ShopSnapshot } from "@/lib/types";
-import { fetchSchedule, fetchSnapshot, postOrderEvent, postRetry, postSchedule } from "./api";
+import { OpsAuthError, fetchSchedule, fetchSnapshot, postOrderEvent, postRetry, postSchedule } from "./api";
 import { statusLabel, type StatusHold } from "./format";
 
 const POLL_MS = 2000;
 const HIGHLIGHT_MS = 25000;
 
-export function useShopBoard() {
+export function useShopBoard(enabled: boolean) {
   const [snapshot, setSnapshot] = useState<ShopSnapshot | null>(null);
   const [schedule, setSchedule] = useState<ScheduleView | null>(null);
   const [loadedAt, setLoadedAt] = useState<string | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [scheduleError, setScheduleError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [unauthorized, setUnauthorized] = useState(false);
   const [selectedDriver, setSelectedDriver] = useState<DriverName>("Dez");
   const [busyKey, setBusyKey] = useState<string | null>(null);
   const [holds, setHolds] = useState<Record<string, StatusHold>>({});
@@ -25,6 +26,7 @@ export function useShopBoard() {
   const seenRef = useRef<Map<string, string> | null>(null);
 
   const refresh = useCallback(async () => {
+    if (!enabled) return;
     const requestId = ++requestRef.current;
     try {
       const [data, weekResult] = await Promise.all([
@@ -42,6 +44,11 @@ export function useShopBoard() {
       if (weekResult.ok) {
         setSchedule(weekResult.week);
         setScheduleError(null);
+      } else if (weekResult.error instanceof OpsAuthError) {
+        setUnauthorized(true);
+        setSnapshot(null);
+        setSchedule(null);
+        return;
       } else {
         setScheduleError(
           weekResult.error instanceof Error ? weekResult.error.message : "Could not load weekly hours.",
@@ -49,11 +56,23 @@ export function useShopBoard() {
       }
     } catch (error) {
       if (ignoreRef.current || requestId !== requestRef.current) return;
+      if (error instanceof OpsAuthError) {
+        setUnauthorized(true);
+        setSnapshot(null);
+        setSchedule(null);
+        return;
+      }
       setLoadError(error instanceof Error ? error.message : "Could not load the shop.");
     }
-  }, []);
+  }, [enabled]);
 
   useEffect(() => {
+    if (!enabled) {
+      setSnapshot(null);
+      setSchedule(null);
+      setLoadedAt(null);
+      return;
+    }
     ignoreRef.current = false;
     void refresh();
     const timer = window.setInterval(() => {
@@ -63,7 +82,7 @@ export function useShopBoard() {
       ignoreRef.current = true;
       window.clearInterval(timer);
     };
-  }, [refresh]);
+  }, [enabled, refresh]);
 
   async function sendEvent(order: Order, event: OpsOrderEvent) {
     const key = `event:${order.id}:${event.action}`;
@@ -83,6 +102,11 @@ export function useShopBoard() {
       }));
       await refresh();
     } catch (error) {
+      if (error instanceof OpsAuthError) {
+        setUnauthorized(true);
+        setSnapshot(null);
+        return;
+      }
       setActionError(error instanceof Error ? error.message : "Could not send that.");
     } finally {
       setBusyKey((current) => (current === key ? null : current));
@@ -107,6 +131,11 @@ export function useShopBoard() {
       }));
       await refresh();
     } catch (error) {
+      if (error instanceof OpsAuthError) {
+        setUnauthorized(true);
+        setSnapshot(null);
+        return;
+      }
       setActionError(error instanceof Error ? error.message : "Could not retry that order.");
     } finally {
       setBusyKey((current) => (current === key ? null : current));
@@ -122,6 +151,11 @@ export function useShopBoard() {
       if (!ignoreRef.current) await refresh();
       return true;
     } catch (error) {
+      if (error instanceof OpsAuthError) {
+        setUnauthorized(true);
+        setSnapshot(null);
+        return false;
+      }
       setActionError(error instanceof Error ? error.message : "Could not save those hours.");
       return false;
     } finally {
@@ -136,6 +170,7 @@ export function useShopBoard() {
     loadError,
     scheduleError,
     actionError,
+    unauthorized,
     selectedDriver,
     setSelectedDriver,
     busyKey,

@@ -1,12 +1,16 @@
 /**
- * In-memory shop, flushed to data/store.json on every change.
+ * Shop store. Locally it is memory flushed to data/store.json.
+ * When DATABASE_URL is set, the same document is one Postgres row.
  * activeOrderCount is counted when a snapshot or wake is built.
  * Wake failures are stored here as status dispatch_failed and a wake log row.
+ * Customer access tokens are stored only as hashes.
  */
 
-import { randomUUID } from "node:crypto";
+import { AsyncLocalStorage } from "node:async_hooks";
+import { createHash, randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
+import { Pool, type PoolClient } from "pg";
 import {
   isOnShift,
   minutesOfDate,
@@ -49,13 +53,26 @@ const STATUS_BEFORE: Record<RequestedStatus, OrderStatus> = {
   delivered: "picked_up",
 };
 
+type OrderKey = {
+  orderId: string;
+  tokenHash: string;
+};
+
 type StoreData = {
   menu: MenuItem[];
   drivers: Driver[];
   orders: Order[];
   events: EventLogEntry[];
   schedules: SavedWeek[];
+  orderKeys: OrderKey[];
 };
+
+const ORDER_HOUR_LIMIT = 40;
+const ORDER_STORE_LIMIT = 2000;
+const DUMMY_TOKEN_HASH = createHash("sha256").update("no-such-order").digest("hex");
+
+const currentStore = new AsyncLocalStorage<StoreData>();
+let pool: Pool | null = null;
 
 export type PendingWake =
   | { event: "order.placed" | "order.reassign" }
@@ -107,22 +124,82 @@ function isRequestedStatus(value: string): value is RequestedStatus {
   return value === "accepted" || value === "picked_up" || value === "delivered";
 }
 
-function load(): StoreData {
-  if (!memory) {
-    if (existsSync(storePath)) {
-      const raw = readFileSync(storePath, "utf8");
-      const parsed: unknown = JSON.parse(raw);
-      if (!isStoreData(parsed)) {
-        throw new Error("data/store.json is not a shop store.");
-      }
-      memory = normalize(parsed);
-    } else {
-      memory = seed();
-      save(memory);
-    }
+function databaseUrl(): string {
+  return (process.env.DATABASE_URL ?? "").trim();
+}
+
+function getPool(): Pool {
+  const connectionString = databaseUrl();
+  if (!connectionString) throw new Error("DATABASE_URL is not set.");
+  pool ??= new Pool({ connectionString, max: 3 });
+  return pool;
+}
+
+function withStore<T>(fn: () => T): Promise<T> {
+  if (currentStore.getStore()) return Promise.resolve(fn());
+  if (databaseUrl()) return withDatabase(fn);
+  return withFile(fn);
+}
+
+async function withFile<T>(fn: () => T): Promise<T> {
+  const data = readDisk();
+  const result = currentStore.run(data, fn);
+  writeFileStore(data);
+  memory = data;
+  return result;
+}
+
+async function withDatabase<T>(fn: () => T): Promise<T> {
+  const client = await getPool().connect();
+  try {
+    await client.query("BEGIN");
+    const data = await readDatabase(client);
+    const result = currentStore.run(data, fn);
+    await client.query("UPDATE shop SET data = $1::jsonb WHERE id = 1", [JSON.stringify(data)]);
+    await client.query("COMMIT");
+    return result;
+  } catch (error) {
+    await client.query("ROLLBACK").catch(() => undefined);
+    const message = error instanceof Error ? error.message : "Shop store failed.";
+    console.error(message.replace(/postgres(?:ql)?:\/\/\S+/gi, "[redacted]"));
+    throw error;
+  } finally {
+    client.release();
   }
-  ensureMenu(memory);
+}
+
+async function readDatabase(client: PoolClient): Promise<StoreData> {
+  const found = await client.query("SELECT data FROM shop WHERE id = 1 FOR UPDATE");
+  if (found.rowCount === 0) {
+    const data = seed();
+    await client.query("INSERT INTO shop (id, data) VALUES (1, $1::jsonb)", [JSON.stringify(data)]);
+    return data;
+  }
+  const raw: unknown = found.rows[0]?.data;
+  if (!isStoreData(raw)) throw new Error("Shop database is not a shop store.");
+  return normalize(raw);
+}
+
+function readDisk(): StoreData {
+  if (memory) return memory;
+  if (existsSync(storePath)) {
+    const raw = readFileSync(storePath, "utf8");
+    const parsed: unknown = JSON.parse(raw);
+    if (!isStoreData(parsed)) {
+      throw new Error("data/store.json is not a shop store.");
+    }
+    memory = normalize(parsed);
+    return memory;
+  }
+  memory = seed();
   return memory;
+}
+
+function load(): StoreData {
+  const data = currentStore.getStore();
+  if (!data) throw new Error("Shop store is not open.");
+  ensureMenu(data);
+  return data;
 }
 
 /** The catalog lives in code. Refresh a saved store without touching orders. */
@@ -148,7 +225,21 @@ function isStoreData(value: unknown): value is StoreData {
 
 function normalize(data: StoreData): StoreData {
   data.schedules = sanitizeSchedules(data.schedules);
+  data.orderKeys = sanitizeOrderKeys(data.orderKeys);
   return data;
+}
+
+function sanitizeOrderKeys(value: unknown): OrderKey[] {
+  if (!Array.isArray(value)) return [];
+  const keys: OrderKey[] = [];
+  for (const entry of value) {
+    if (!isRecord(entry)) continue;
+    if (typeof entry.orderId !== "string" || typeof entry.tokenHash !== "string") continue;
+    if (entry.orderId.length === 0 || entry.orderId.length > 80) continue;
+    if (!/^[a-f0-9]{64}$/.test(entry.tokenHash)) continue;
+    keys.push({ orderId: entry.orderId, tokenHash: entry.tokenHash });
+  }
+  return keys;
 }
 
 function sanitizeSchedules(value: unknown): SavedWeek[] {
@@ -165,7 +256,11 @@ function sanitizeSchedules(value: unknown): SavedWeek[] {
   });
 }
 
-function save(data: StoreData): void {
+function save(_data: StoreData): void {
+  // The open file or database transaction writes the store when it finishes.
+}
+
+function writeFileStore(data: StoreData): void {
   mkdirSync(path.dirname(storePath), { recursive: true });
   writeFileSync(storePath, `${JSON.stringify(data, null, 2)}\n`, "utf8");
 }
@@ -177,6 +272,7 @@ function seed(): StoreData {
     orders: [],
     events: [],
     schedules: [],
+    orderKeys: [],
   };
 }
 
@@ -381,77 +477,145 @@ function toWakeOrder(order: Order): WakeOrder {
   };
 }
 
-export function getSnapshot(): ShopSnapshot {
-  const data = load();
-  const now = new Date();
-  return {
-    menu: data.menu,
-    orders: data.orders,
-    drivers: data.drivers.map((driver) => toAvailableDriver(driver, data.orders, data.schedules, now)),
-    events: data.events,
-  };
+export function getSnapshot(): Promise<ShopSnapshot> {
+  return withStore(() => {
+    const data = load();
+    const now = new Date();
+    return {
+      menu: data.menu,
+      orders: data.orders,
+      drivers: data.drivers.map((driver) => toAvailableDriver(driver, data.orders, data.schedules, now)),
+      events: data.events,
+    };
+  });
 }
 
-export function getOrder(orderId: string): Order | null {
+export function getMenu(): Promise<MenuItem[]> {
+  return withStore(() => load().menu);
+}
+
+function findOrder(orderId: string): Order | null {
   return load().orders.find((order) => order.id === orderId) ?? null;
 }
 
-export function getWakeContext(orderId: string): {
+export function getOrder(orderId: string): Promise<Order | null> {
+  return withStore(() => findOrder(orderId));
+}
+
+export function readCustomerOrder(
+  orderId: string,
+  token: string,
+): Promise<{ order: Order; detail: string | null } | null> {
+  return withStore(() => {
+    const data = load();
+    const order = findOrder(orderId);
+    const stored = data.orderKeys.find((key) => key.orderId === orderId)?.tokenHash ?? DUMMY_TOKEN_HASH;
+    const match = tokenMatches(stored, token);
+    if (!order || !match) return null;
+    return { order, detail: customerFailureDetail(data, order) };
+  });
+}
+
+export function getWakeContext(orderId: string): Promise<{
   order: WakeOrder;
   availableDrivers: AvailableDriver[];
   status: OrderStatus;
-} | null {
-  const data = load();
-  const order = data.orders.find((item) => item.id === orderId);
-  if (!order) return null;
-  return {
-    order: structuredClone(toWakeOrder(order)),
-    availableDrivers: data.drivers.map((driver) =>
-      toAvailableDriver(driver, data.orders, data.schedules, new Date()),
-    ),
-    status: order.status,
-  };
+} | null> {
+  return withStore(() => {
+    const data = load();
+    const order = data.orders.find((item) => item.id === orderId);
+    if (!order) return null;
+    return {
+      order: structuredClone(toWakeOrder(order)),
+      availableDrivers: data.drivers.map((driver) =>
+        toAvailableDriver(driver, data.orders, data.schedules, new Date()),
+      ),
+      status: order.status,
+    };
+  });
 }
 
-export function placeOrder(body: unknown): { ok: true; order: Order } | { ok: false; error: string } {
-  const data = load();
-  const parsed = parsePlaceOrder(body);
-  if ("error" in parsed) return { ok: false, error: parsed.error };
+export function placeOrder(
+  body: unknown,
+): Promise<{ ok: true; order: Order; accessToken: string } | { ok: false; error: string }> {
+  return withStore(() => {
+    const data = load();
+    const parsed = parsePlaceOrder(body);
+    if ("error" in parsed) return { ok: false, error: parsed.error };
+    if (data.orders.length >= ORDER_STORE_LIMIT || recentOrderCount(data) >= ORDER_HOUR_LIMIT) {
+      return { ok: false, error: "The shop is busy. Try again in a little while." };
+    }
 
-  const built = buildItems(data.menu, parsed.items);
-  if ("error" in built) return { ok: false, error: built.error };
+    const built = buildItems(data.menu, parsed.items);
+    if ("error" in built) return { ok: false, error: built.error };
 
-  const timestamp = nowIso();
-  const order: Order = {
-    id: randomUUID(),
-    customer: parsed.customer,
-    address: parsed.address,
-    items: built.items,
-    notes: parsed.notes,
-    status: "received",
-    driverId: null,
-    createdAt: timestamp,
-    updatedAt: timestamp,
-  };
-  data.orders.push(order);
-  save(data);
-  return { ok: true, order };
+    const timestamp = nowIso();
+    const order: Order = {
+      id: randomUUID(),
+      customer: parsed.customer,
+      address: parsed.address,
+      items: built.items,
+      notes: parsed.notes,
+      status: "received",
+      driverId: null,
+      createdAt: timestamp,
+      updatedAt: timestamp,
+    };
+    const accessToken = randomBytes(32).toString("base64url");
+    data.orders.push(order);
+    data.orderKeys.push({ orderId: order.id, tokenHash: hashToken(accessToken) });
+    save(data);
+    return { ok: true, order, accessToken };
+  });
+}
+
+function recentOrderCount(data: StoreData): number {
+  const hourAgo = Date.now() - 60 * 60 * 1000;
+  return data.orders.filter((order) => {
+    const created = Date.parse(order.createdAt);
+    return Number.isFinite(created) && created >= hourAgo;
+  }).length;
+}
+
+function hashToken(token: string): string {
+  return createHash("sha256").update(token).digest("hex");
+}
+
+function tokenMatches(storedHash: string, token: string): boolean {
+  const given = hashToken(token);
+  const left = Buffer.from(storedHash);
+  const right = Buffer.from(given);
+  if (left.length !== right.length) return false;
+  return timingSafeEqual(left, right);
+}
+
+function customerFailureDetail(data: StoreData, order: Order): string | null {
+  if (order.status !== "dispatch_failed") return null;
+  for (let index = data.events.length - 1; index >= 0; index -= 1) {
+    const event = data.events[index];
+    if (!event || event.orderId !== order.id || event.kind !== "wake" || event.ok) continue;
+    if (event.detail.trim()) return event.detail;
+  }
+  return null;
 }
 
 function parsePlaceOrder(
   body: unknown,
 ): { customer: string; address: string; notes: string; items: PlaceOrderItem[] } | { error: string } {
   if (!isRecord(body)) return { error: "Expected an order." };
-  if (typeof body.customer !== "string" || body.customer.trim().length === 0) {
+  if (typeof body.customer !== "string" || body.customer.trim().length === 0 || body.customer.trim().length > 80) {
     return { error: "Customer name is required." };
   }
-  if (typeof body.address !== "string" || body.address.trim().length === 0) {
+  if (typeof body.address !== "string" || body.address.trim().length === 0 || body.address.trim().length > 240) {
     return { error: "Address is required." };
   }
   if (body.notes !== undefined && body.notes !== null && typeof body.notes !== "string") {
     return { error: "Notes must be text." };
   }
-  if (!Array.isArray(body.items) || body.items.length === 0) {
+  if (typeof body.notes === "string" && body.notes.trim().length > 400) {
+    return { error: "Notes are too long." };
+  }
+  if (!Array.isArray(body.items) || body.items.length === 0 || body.items.length > 8) {
     return { error: "Add at least one pizza." };
   }
 
@@ -472,16 +636,20 @@ function parsePlaceOrder(
 
 function parsePlaceItem(value: unknown): { item: PlaceOrderItem } | { error: string } {
   if (!isRecord(value)) return { error: "Each item must be an object." };
-  if (typeof value.menuItemId !== "string" || value.menuItemId.length === 0) {
+  if (typeof value.menuItemId !== "string" || value.menuItemId.length === 0 || value.menuItemId.length > 64) {
     return { error: "Unknown menu item." };
   }
-  if (typeof value.sizeId !== "string" || value.sizeId.length === 0) {
+  if (typeof value.sizeId !== "string" || value.sizeId.length === 0 || value.sizeId.length > 64) {
     return { error: "Unknown size." };
   }
-  if (!Array.isArray(value.toppingIds) || value.toppingIds.some((id) => typeof id !== "string")) {
+  if (
+    !Array.isArray(value.toppingIds) ||
+    value.toppingIds.length > 12 ||
+    value.toppingIds.some((id) => typeof id !== "string" || id.length > 64)
+  ) {
     return { error: "Toppings must be a list." };
   }
-  if (!Number.isInteger(value.quantity) || (value.quantity as number) < 1) {
+  if (!Number.isInteger(value.quantity) || (value.quantity as number) < 1 || (value.quantity as number) > 10) {
     return { error: "Quantity must be a positive whole number." };
   }
   return {
@@ -537,46 +705,49 @@ function roundMoney(amount: number): number {
 
 export function setDriverAvailability(
   body: unknown,
-): { ok: true; driver: AvailableDriver } | { ok: false; error: string } {
-  if (!isRecord(body) || typeof body.driverId !== "string" || !isDriverName(body.driverId)) {
-    return { ok: false, error: "Unknown driver." };
-  }
-  if (typeof body.available !== "boolean") {
-    return { ok: false, error: "Available must be true or false." };
-  }
+): Promise<{ ok: true; driver: AvailableDriver } | { ok: false; error: string }> {
+  return withStore(() => {
+    if (!isRecord(body) || typeof body.driverId !== "string" || !isDriverName(body.driverId)) {
+      return { ok: false, error: "Unknown driver." };
+    }
+    if (typeof body.available !== "boolean") {
+      return { ok: false, error: "Available must be true or false." };
+    }
 
-  const data = load();
-  const driver = data.drivers.find((item) => item.id === body.driverId);
-  if (!driver) return { ok: false, error: "Unknown driver." };
-  driver.available = body.available;
-  save(data);
-  return { ok: true, driver: toAvailableDriver(driver, data.orders, data.schedules, new Date()) };
+    const data = load();
+    const driver = data.drivers.find((item) => item.id === body.driverId);
+    if (!driver) return { ok: false, error: "Unknown driver." };
+    driver.available = body.available;
+    save(data);
+    return { ok: true, driver: toAvailableDriver(driver, data.orders, data.schedules, new Date()) };
+  });
 }
 
 /** Replaces one driver's week. Does not wake Fredi. Saved hours win over the stored flag. */
 export function setDriverSchedule(
   body: unknown,
-): { ok: true; view: ScheduleView } | { ok: false; error: string } {
-  const parsed = parseScheduleSave(body);
-  if (!parsed.ok) return parsed;
+): Promise<{ ok: true; view: ScheduleView } | { ok: false; error: string }> {
+  return withStore(() => {
+    const parsed = parseScheduleSave(body);
+    if (!parsed.ok) return parsed;
 
-  const data = load();
-  const driver = data.drivers.find((item) => item.id === parsed.driverId);
-  if (!driver) return { ok: false, error: "Unknown driver." };
+    const data = load();
+    const driver = data.drivers.find((item) => item.id === parsed.driverId);
+    if (!driver) return { ok: false, error: "Unknown driver." };
 
-  const now = new Date();
-  data.schedules = [
-    ...data.schedules.filter((week) => week.driverId !== parsed.driverId),
-    { driverId: parsed.driverId, shifts: parsed.shifts },
-  ];
-  driver.available = isOnShift(parsed.shifts, now);
-  save(data);
-  return { ok: true, view: scheduleView(data, now) };
+    const now = new Date();
+    data.schedules = [
+      ...data.schedules.filter((week) => week.driverId !== parsed.driverId),
+      { driverId: parsed.driverId, shifts: parsed.shifts },
+    ];
+    driver.available = isOnShift(parsed.shifts, now);
+    save(data);
+    return { ok: true, view: scheduleView(data, now) };
+  });
 }
 
-export function getScheduleView(): ScheduleView {
-  const data = load();
-  return scheduleView(data, new Date());
+export function getScheduleView(): Promise<ScheduleView> {
+  return withStore(() => scheduleView(load(), new Date()));
 }
 
 function scheduleView(data: StoreData, now: Date): ScheduleView {
@@ -598,8 +769,14 @@ function scheduleView(data: StoreData, now: Date): ScheduleView {
 
 export function retryRequest(
   orderId: string,
+): Promise<{ ok: true; event: "order.placed" | "order.reassign" } | StoreFailure> {
+  return withStore(() => retryRequestInStore(orderId));
+}
+
+function retryRequestInStore(
+  orderId: string,
 ): { ok: true; event: "order.placed" | "order.reassign" } | StoreFailure {
-  const order = getOrder(orderId);
+  const order = findOrder(orderId);
   if (!order) return { ok: false, status: 404, error: "Unknown order." };
   if (order.status !== "dispatch_failed" && order.status !== "waiting") {
     return {
@@ -611,8 +788,15 @@ export function retryRequest(
   return { ok: true, event: order.driverId ? "order.reassign" : "order.placed" };
 }
 
-export function opsRequest(orderId: string, body: unknown): { ok: true; wake: PendingWake } | StoreFailure {
-  const order = getOrder(orderId);
+export function opsRequest(
+  orderId: string,
+  body: unknown,
+): Promise<{ ok: true; wake: PendingWake } | StoreFailure> {
+  return withStore(() => opsRequestInStore(orderId, body));
+}
+
+function opsRequestInStore(orderId: string, body: unknown): { ok: true; wake: PendingWake } | StoreFailure {
+  const order = findOrder(orderId);
   if (!order) return { ok: false, status: 404, error: "Unknown order." };
 
   const action = isRecord(body) ? body.action : undefined;
@@ -655,7 +839,11 @@ export function opsRequest(orderId: string, body: unknown): { ok: true; wake: Pe
  * order is still in the status it had when the wake was sent.
  * A successful wake does not advance status and does not pick a driver.
  */
-export function recordWakeResult(input: WakeRecord): EventLogEntry {
+export function recordWakeResult(input: WakeRecord): Promise<EventLogEntry> {
+  return withStore(() => recordWakeResultInStore(input));
+}
+
+function recordWakeResultInStore(input: WakeRecord): EventLogEntry {
   const data = load();
   const order = data.orders.find((item) => item.id === input.orderId);
 
@@ -685,7 +873,13 @@ export function recordWakeResult(input: WakeRecord): EventLogEntry {
   return entry;
 }
 
-export function recordUnauthorizedCallback(body: unknown): void {
+export function recordUnauthorizedCallback(body: unknown): Promise<void> {
+  return withStore(() => {
+    recordUnauthorizedCallbackInStore(body);
+  });
+}
+
+function recordUnauthorizedCallbackInStore(body: unknown): void {
   if (!isRecord(body)) return;
   const action = body.action;
   if (action !== "assign" && action !== "wait" && action !== "status") return;
@@ -701,7 +895,11 @@ export function recordUnauthorizedCallback(body: unknown): void {
   });
 }
 
-export function handleCallback(body: unknown): CallbackResult {
+export function handleCallback(body: unknown): Promise<CallbackResult> {
+  return withStore(() => handleCallbackInStore(body));
+}
+
+function handleCallbackInStore(body: unknown): CallbackResult {
   const data = load();
   const parsed = parseCallback(body);
   if (!parsed.ok) {
