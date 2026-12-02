@@ -13,6 +13,7 @@ type CheckoutFormProps = {
   onCustomer: (value: string) => void;
   onAddress: (value: string) => void;
   onNotes: (value: string) => void;
+  onBack: () => void;
   onSubmit: (event: FormEvent<HTMLFormElement>) => void;
 };
 
@@ -26,11 +27,13 @@ export function CheckoutForm({
   onCustomer,
   onAddress,
   onNotes,
+  onBack,
   onSubmit,
 }: CheckoutFormProps) {
   return (
     <section className={styles.section}>
       <h2 className={styles.heading}>Checkout</h2>
+      <p className={styles.muted}>Name and address, then place the order.</p>
       <form onSubmit={onSubmit}>
         <label className={styles.field}>
           Name
@@ -40,6 +43,7 @@ export function CheckoutForm({
             autoComplete="name"
             value={customer}
             required
+            autoFocus
             onChange={(event) => onCustomer(event.target.value)}
           />
         </label>
@@ -69,13 +73,14 @@ export function CheckoutForm({
             {error}
           </p>
         ) : null}
-        <button
-          type="submit"
-          className={`${styles.button} ${styles.submit}`}
-          disabled={!canPlace}
-        >
-          {submitting ? "Placing order…" : "Place order"}
-        </button>
+        <div className={styles.row}>
+          <button type="button" className={styles.button} disabled={submitting} onClick={onBack}>
+            Back
+          </button>
+          <button type="submit" className={`${styles.button} ${styles.submit}`} disabled={!canPlace}>
+            {submitting ? "Placing order…" : "Place order"}
+          </button>
+        </div>
       </form>
     </section>
   );

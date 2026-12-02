@@ -1,3 +1,4 @@
+import { resolveToppingId } from "@/lib/toppings";
 import type {
   EventLogEntry,
   MenuItem,
@@ -56,12 +57,6 @@ export function formatDollars(amount: number): string {
   }).format(amount);
 }
 
-export function formatWhen(iso: string): string {
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return iso;
-  return date.toLocaleString();
-}
-
 export function lineTotal(line: CartLine): number {
   return line.unitPrice * line.quantity;
 }
@@ -93,15 +88,13 @@ export function buildCartLine(
 ): CartLine | null {
   const size = item.sizes.find((entry) => entry.id === sizeId);
   if (!size || !Number.isInteger(quantity) || quantity < 1) return null;
-  const selected = new Set(toppingIds);
-  const toppings = item.toppings
-    .filter((topping) => selected.has(topping.id))
-    .map((topping) => ({
-      id: topping.id,
-      name: topping.name,
-      price: topping.price,
-    }));
-  const unitPrice = size.price + toppings.reduce((sum, topping) => sum + topping.price, 0);
+  const toppings: OrderTopping[] = [];
+  for (const toppingId of toppingIds) {
+    const resolved = resolveToppingId(item.toppings, toppingId);
+    if ("error" in resolved) return null;
+    toppings.push(resolved.topping);
+  }
+  const unitPrice = Math.round((size.price + toppings.reduce((sum, topping) => sum + topping.price, 0)) * 100) / 100;
   const toppingKey = toppings.map((topping) => topping.id).sort().join(",");
   return {
     key: `${item.id}|${size.id}|${toppingKey}`,
@@ -201,6 +194,27 @@ export function ordersMatchRequest(order: Order, items: PlaceOrderItem[]): boole
     )
     .sort();
   return wanted.every((signature, index) => signature === placed[index]);
+}
+
+export function progressCaption(order: Order): string {
+  switch (order.status) {
+    case "received":
+      return "We have your order.";
+    case "waiting":
+      return "Waiting on a driver.";
+    case "assigned":
+      return "Assigned to a driver.";
+    case "accepted":
+      return "Your driver accepted it.";
+    case "picked_up":
+      return "On the way.";
+    case "delivered":
+      return "Delivered.";
+    case "dispatch_failed":
+      return "Dispatch did not go through.";
+    default:
+      return statusLabel(order.status);
+  }
 }
 
 export function timelineSteps(order: Order, detail: string | null): TimelineStep[] {

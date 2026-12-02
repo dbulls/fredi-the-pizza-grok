@@ -1,7 +1,16 @@
 "use client";
 
-import { useState } from "react";
-import type { MenuItem } from "@/lib/types";
+import { useEffect, useRef, useState } from "react";
+import type { MenuItem, MenuTopping } from "@/lib/types";
+import {
+  TOPPING_AMOUNTS,
+  amountPrice,
+  choiceIds,
+  defaultAmounts,
+  isIncludedTopping,
+  resolveToppingId,
+  type ToppingAmount,
+} from "@/lib/toppings";
 import { formatDollars } from "./model";
 import styles from "./customer.module.css";
 
@@ -10,105 +19,233 @@ type MenuListProps = {
   onAdd: (item: MenuItem, sizeId: string, toppingIds: string[], quantity: number) => void;
 };
 
+const GROUPS: { title: string; test: (item: MenuItem) => boolean }[] = [
+  {
+    title: "Pizzas",
+    test: (item) => !item.id.startsWith("side-") && !item.id.startsWith("drink-"),
+  },
+  { title: "Sides", test: (item) => item.id.startsWith("side-") },
+  { title: "Drinks", test: (item) => item.id.startsWith("drink-") },
+];
+
+const AMOUNT_NAME: Record<ToppingAmount, string> = {
+  light: "Light",
+  normal: "Normal",
+  extra: "Extra",
+  double: "Double",
+};
+
 export function MenuList({ menu, onAdd }: MenuListProps) {
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+
   if (menu.length === 0) {
     return <p>The menu is empty.</p>;
   }
 
+  const groups = GROUPS.map((group) => ({
+    title: group.title,
+    items: menu.filter(group.test),
+  })).filter((group) => group.items.length > 0);
+
+  function select(id: string) {
+    setSelectedId((current) => (current === id ? null : id));
+  }
+
   return (
     <div>
-      {menu.map((item) => (
-        <MenuCard key={item.id} item={item} onAdd={onAdd} />
+      {groups.map((group) => (
+        <section key={group.title}>
+          <h3 className={styles.groupTitle}>{group.title}</h3>
+          <div className={styles.menuGrid}>
+            {group.items.map((item) => {
+              const selected = item.id === selectedId;
+              return (
+                <article
+                  key={item.id}
+                  className={selected ? styles.selectedItem : styles.menuItem}
+                >
+                  <MenuTile item={item} selected={selected} onSelect={() => select(item.id)} />
+                  {selected ? <ItemEditor key={item.id} item={item} onAdd={onAdd} /> : null}
+                </article>
+              );
+            })}
+          </div>
+        </section>
       ))}
     </div>
   );
 }
 
-function MenuCard({
+function MenuTile({
   item,
-  onAdd,
+  selected,
+  onSelect,
 }: {
   item: MenuItem;
-  onAdd: MenuListProps["onAdd"];
+  selected: boolean;
+  onSelect: () => void;
 }) {
-  const [sizeId, setSizeId] = useState(item.sizes[0]?.id ?? "");
-  const [toppingIds, setToppingIds] = useState<string[]>([]);
+  const from = item.sizes.reduce((lowest, entry) => Math.min(lowest, entry.price), Infinity);
+  return (
+    <button
+      type="button"
+      className={styles.tile}
+      aria-pressed={selected}
+      aria-expanded={selected}
+      onClick={onSelect}
+    >
+      <span className={styles.cardHead}>
+        <span className={styles.cardTitle}>{item.name}</span>
+        {Number.isFinite(from) ? <span className={styles.muted}>From {formatDollars(from)}</span> : null}
+      </span>
+      <span className={styles.tileDescription}>{item.description}</span>
+    </button>
+  );
+}
+
+function ItemEditor({ item, onAdd }: { item: MenuItem; onAdd: MenuListProps["onAdd"] }) {
+  const startingSize = item.sizes.find((entry) => entry.id === "medium") ?? item.sizes[0];
+  const [sizeId, setSizeId] = useState(startingSize?.id ?? "");
+  const [amounts, setAmounts] = useState(() => defaultAmounts(item.toppings));
   const [quantity, setQuantity] = useState(1);
+  const [added, setAdded] = useState(false);
+  const addedTimer = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (addedTimer.current !== null) window.clearTimeout(addedTimer.current);
+    };
+  }, []);
 
   const size = item.sizes.find((entry) => entry.id === sizeId);
-  const selected = new Set(toppingIds);
-  const toppingTotal = item.toppings
-    .filter((topping) => selected.has(topping.id))
-    .reduce((sum, topping) => sum + topping.price, 0);
+  const toppingIds = choiceIds(item.toppings, amounts);
+  const toppingTotal = pricedToppings(item.toppings, toppingIds);
   const each = size ? size.price + toppingTotal : 0;
+  const extrasLabel = item.id === "side-wings" ? "Sauce" : item.id.startsWith("side-") ? "Extras" : "Toppings";
 
-  function toggleTopping(id: string) {
-    setToppingIds((current) =>
-      current.includes(id) ? current.filter((entry) => entry !== id) : [...current, id],
-    );
+  function setAmount(id: string, amount: ToppingAmount | "off") {
+    setAmounts((current) => ({ ...current, [id]: amount }));
+  }
+
+  function add() {
+    if (!size) return;
+    onAdd(item, sizeId, toppingIds, quantity);
+    setAdded(true);
+    if (addedTimer.current !== null) window.clearTimeout(addedTimer.current);
+    addedTimer.current = window.setTimeout(() => setAdded(false), 1200);
   }
 
   return (
-    <article className={styles.card}>
-      <h3 className={styles.cardTitle}>{item.name}</h3>
-      <p>{item.description}</p>
-      <fieldset className={styles.fieldset}>
-        <legend>Size</legend>
-        {item.sizes.map((entry) => (
-          <label key={entry.id} className={styles.choice}>
-            <input
-              type="radio"
-              name={`size-${item.id}`}
-              value={entry.id}
-              checked={sizeId === entry.id}
-              onChange={() => setSizeId(entry.id)}
-            />
-            {entry.name} ({formatDollars(entry.price)})
-          </label>
-        ))}
-      </fieldset>
-      <fieldset className={styles.fieldset}>
-        <legend>Toppings</legend>
-        {item.toppings.length === 0 ? (
-          <p className={styles.muted}>No toppings on this pizza.</p>
-        ) : (
-          item.toppings.map((topping) => (
-            <label key={topping.id} className={styles.choice}>
-              <input
-                type="checkbox"
-                checked={toppingIds.includes(topping.id)}
-                onChange={() => toggleTopping(topping.id)}
-              />
-              {topping.name} ({formatDollars(topping.price)})
-            </label>
-          ))
-        )}
-      </fieldset>
+    <div className={styles.editor} role="region" aria-label={`Customize ${item.name}`}>
+      {item.sizes.length > 1 ? (
+        <fieldset className={styles.fieldset}>
+          <legend>Size</legend>
+          <div className={styles.sizeChoices}>
+            {item.sizes.map((entry) => (
+              <label key={entry.id} className={styles.choice}>
+                <input
+                  type="radio"
+                  name={`size-${item.id}`}
+                  value={entry.id}
+                  checked={sizeId === entry.id}
+                  onChange={() => setSizeId(entry.id)}
+                />
+                {entry.name} ({formatDollars(entry.price)})
+              </label>
+            ))}
+          </div>
+        </fieldset>
+      ) : size ? (
+        <p>
+          {size.name} ({formatDollars(size.price)})
+        </p>
+      ) : null}
+      {item.toppings.length > 0 ? (
+        <fieldset className={styles.fieldset}>
+          <legend>{extrasLabel}</legend>
+          <div className={styles.toppingList}>
+            {item.toppings.map((topping) => {
+              const amount = amounts[topping.id] ?? "off";
+              const included = isIncludedTopping(topping.id);
+              const on = amount !== "off";
+              return (
+                <div key={topping.id} className={styles.toppingRow}>
+                  <label className={styles.choice}>
+                    <input
+                      type="checkbox"
+                      checked={on}
+                      onChange={() => setAmount(topping.id, on ? "off" : "normal")}
+                    />
+                    {topping.name}
+                  </label>
+                  {included ? <span className={styles.muted}>Comes on this</span> : null}
+                  {on ? (
+                    <select
+                      className={styles.amount}
+                      aria-label={`${topping.name} amount`}
+                      value={amount}
+                      onChange={(event) => {
+                        const next = event.target.value;
+                        if (isAmount(next)) setAmount(topping.id, next);
+                      }}
+                    >
+                      {TOPPING_AMOUNTS.map((option) => (
+                        <option key={option} value={option}>
+                          {amountOptionLabel(topping, option)}
+                        </option>
+                      ))}
+                    </select>
+                  ) : null}
+                </div>
+              );
+            })}
+          </div>
+        </fieldset>
+      ) : null}
       <div className={styles.row}>
-        <label className={styles.row}>
-          Quantity
-          <input
-            className={styles.quantityInput}
-            type="number"
-            min={1}
-            step={1}
-            value={quantity}
-            onChange={(event) => {
-              const next = Number(event.target.value);
-              if (Number.isInteger(next) && next >= 1) setQuantity(next);
-            }}
-          />
-        </label>
-        <button
-          type="button"
-          className={styles.button}
-          disabled={!size}
-          onClick={() => onAdd(item, sizeId, toppingIds, quantity)}
-        >
-          Add
+        <div className={styles.stepper} aria-label="Quantity">
+          <button
+            type="button"
+            className={styles.button}
+            aria-label={`Decrease quantity of ${item.name}`}
+            disabled={quantity <= 1}
+            onClick={() => setQuantity((current) => Math.max(1, current - 1))}
+          >
+            -
+          </button>
+          <span>{quantity}</span>
+          <button
+            type="button"
+            className={styles.button}
+            aria-label={`Increase quantity of ${item.name}`}
+            onClick={() => setQuantity((current) => current + 1)}
+          >
+            +
+          </button>
+        </div>
+        <button type="button" className={styles.button} disabled={!size} onClick={add}>
+          {added ? "Added" : "Add to cart"}
         </button>
         {size ? <span>{formatDollars(each)} each</span> : null}
       </div>
-    </article>
+    </div>
   );
+}
+
+function amountOptionLabel(topping: MenuTopping, amount: ToppingAmount): string {
+  const price = amountPrice(topping.price, isIncludedTopping(topping.id), amount);
+  if (price === 0) return AMOUNT_NAME[amount];
+  return `${AMOUNT_NAME[amount]} (+${formatDollars(price)})`;
+}
+
+function pricedToppings(toppings: MenuTopping[], ids: string[]): number {
+  return ids.reduce((sum, id) => {
+    const resolved = resolveToppingId(toppings, id);
+    if ("error" in resolved) return sum;
+    return sum + resolved.topping.price;
+  }, 0);
+}
+
+function isAmount(value: string): value is ToppingAmount {
+  return (TOPPING_AMOUNTS as readonly string[]).includes(value);
 }

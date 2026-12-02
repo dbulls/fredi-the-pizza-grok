@@ -1,5 +1,64 @@
+.shop {
+  max-width: none;
+  width: 100%;
+  margin: 0;
+  padding: 1.25rem clamp(1rem, 2vw, 2rem) 2rem;
+}
+
+.topbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem 1.5rem;
+}
+
+.topbar h1 {
+  margin: 0;
+}
+
+.layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(17rem, 22rem);
+  gap: 1.5rem;
+  align-items: start;
+  margin-top: 1.25rem;
+}
+
+.menuColumn {
+  min-width: 0;
+}
+
+.cartColumn {
+  position: sticky;
+  top: 1rem;
+  max-height: calc(100vh - 2rem);
+  overflow: auto;
+  border: 1px solid #cccccc;
+  padding: 0.25rem 1rem 1rem;
+  background: #ffffff;
+}
+
+.cartColumn .section {
+  margin-top: 0.75rem;
+}
+
 .section {
   margin-top: 1.75rem;
+}
+
+@media (max-width: 720px) {
+  .layout {
+    grid-template-columns: 1fr;
+  }
+
+  .cartColumn {
+    position: sticky;
+    top: 0;
+    order: -1;
+    max-height: 42vh;
+    z-index: 1;
+  }
 }
 
 .heading {
@@ -14,10 +73,103 @@
   border: 1px solid #cccccc;
 }
 
+.groupTitle {
+  margin: 1.1rem 0 0.5rem;
+  font-size: 1.05rem;
+  font-weight: 600;
+}
+
+.cardHead {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.35rem 0.75rem;
+  align-items: baseline;
+}
+
 .cardTitle {
   margin: 0 0 0.35rem;
   font-size: 1.05rem;
   font-weight: 600;
+}
+
+.menuGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(12.5rem, 1fr));
+  gap: 0.75rem;
+}
+
+.menuItem,
+.selectedItem {
+  border: 1px solid #cccccc;
+  background: #ffffff;
+  min-width: 0;
+}
+
+.selectedItem {
+  grid-column: 1 / -1;
+  border-color: #1a1a1a;
+}
+
+.tile {
+  display: block;
+  width: 100%;
+  padding: 0.75rem;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.tileDescription {
+  display: block;
+  margin-top: 0.35rem;
+}
+
+.editor {
+  padding: 0 0.75rem 0.75rem;
+}
+
+.toppingList {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 0.75rem;
+}
+
+@media (min-width: 560px) {
+  .toppingList {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+.toppingRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem 0.6rem;
+}
+
+.amount {
+  font: inherit;
+  min-height: 2.25rem;
+  padding: 0.3rem 0.4rem;
+  border: 1px solid #888888;
+  background: #ffffff;
+  color: inherit;
+}
+
+.sizeChoices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.2rem 0.9rem;
+}
+
+.stepper {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
 }
 
 .fieldset {
@@ -85,29 +237,52 @@
   color: #ffffff;
 }
 
-.timeline {
-  list-style: none;
-  margin: 0.5rem 0 0;
-  padding: 0;
-}
-
-.step {
-  margin: 0.4rem 0;
-  padding: 0.15rem 0 0.15rem 0.7rem;
-  border-left: 3px solid #cccccc;
-}
-
-.done {
-  border-left-color: #1a1a1a;
-}
-
-.current {
-  border-left-color: #0b3d91;
+.statusLine {
+  margin-top: 0.85rem;
   font-weight: 600;
 }
 
-.upcoming {
-  border-left-color: #dddddd;
+.track {
+  height: 0.6rem;
+  margin-top: 0.65rem;
+  border: 1px solid #cccccc;
+  background: #e5e5e5;
+}
+
+.fill {
+  height: 100%;
+  background: #1a1a1a;
+}
+
+.fillFailed {
+  background: #8a1f11;
+}
+
+.trackerSteps {
+  display: flex;
+  gap: 0.35rem;
+  margin: 0.4rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.trackerStep {
+  flex: 1 1 0;
+  font-size: 0.75rem;
+  line-height: 1.3;
+  text-align: center;
+}
+
+.trackerDone,
+.trackerCurrent {
+  color: #1a1a1a;
+}
+
+.trackerCurrent {
+  font-weight: 600;
+}
+
+.trackerUpcoming {
   color: #555555;
 }
 

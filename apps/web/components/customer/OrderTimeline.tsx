@@ -1,7 +1,14 @@
 "use client";
 
 import type { EventLogEntry, Order } from "@/lib/types";
-import { formatDollars, itemSummary, orderTotal, statusErrorDetail, statusLabel, timelineSteps } from "./model";
+import {
+  formatDollars,
+  itemSummary,
+  orderTotal,
+  progressCaption,
+  statusErrorDetail,
+  timelineSteps,
+} from "./model";
 import styles from "./customer.module.css";
 
 type OrderTimelineProps = {
@@ -13,6 +20,11 @@ type OrderTimelineProps = {
 export function OrderTimeline({ order, events, fallbackDetail }: OrderTimelineProps) {
   const detail = statusErrorDetail(order, events, fallbackDetail);
   const steps = timelineSteps(order, detail);
+  const currentIndex = steps.findIndex((step) => step.state === "current");
+  const current = currentIndex < 0 ? 0 : currentIndex + 1;
+  const percent = steps.length === 0 ? 0 : (current / steps.length) * 100;
+  const caption = progressCaption(order);
+  const failed = order.status === "dispatch_failed";
 
   return (
     <section
@@ -27,31 +39,39 @@ export function OrderTimeline({ order, events, fallbackDetail }: OrderTimelinePr
       <p>{order.address}</p>
       {order.notes ? <p>Notes: {order.notes}</p> : null}
       <p className={styles.total}>{formatDollars(orderTotal(order))}</p>
-      {order.status === "dispatch_failed" ? (
+      <p className={styles.statusLine}>{caption}</p>
+      {failed && detail ? (
         <p className={styles.failed} role="alert">
-          dispatch_failed{detail ? `: ${detail}` : ""}
+          {detail}
         </p>
-      ) : (
-        <p>Status: {statusLabel(order.status)}</p>
-      )}
+      ) : null}
       {order.driverId ? <p>Driver: {order.driverId}</p> : null}
-      <ol className={styles.timeline}>
+      <div
+        className={styles.track}
+        role="progressbar"
+        aria-valuemin={0}
+        aria-valuemax={steps.length}
+        aria-valuenow={current}
+        aria-valuetext={`${caption} Step ${current} of ${steps.length}.`}
+      >
+        <div
+          className={failed ? `${styles.fill} ${styles.fillFailed}` : styles.fill}
+          style={{ width: `${percent}%` }}
+        />
+      </div>
+      <ol className={styles.trackerSteps} aria-hidden="true">
         {steps.map((step) => {
           const className = [
-            styles.step,
-            step.state === "done" ? styles.done : "",
-            step.state === "current" ? styles.current : "",
-            step.state === "upcoming" ? styles.upcoming : "",
-            step.key === "dispatch_failed" ? styles.failed : "",
+            styles.trackerStep,
+            step.state === "done" ? styles.trackerDone : "",
+            step.state === "current" ? styles.trackerCurrent : "",
+            step.state === "upcoming" ? styles.trackerUpcoming : "",
           ]
             .filter(Boolean)
             .join(" ");
-          const mark =
-            step.state === "current" ? "current" : step.state === "done" ? "done" : "upcoming";
           return (
             <li key={step.key} className={className}>
-              {step.key === "dispatch_failed" ? "dispatch_failed" : step.label} ({mark})
-              {step.detail ? <span className={styles.failed}> {step.detail}</span> : null}
+              {step.label}
             </li>
           );
         })}

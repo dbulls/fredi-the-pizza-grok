@@ -7,7 +7,6 @@ import { CartPanel } from "./CartPanel";
 import { CheckoutForm } from "./CheckoutForm";
 import { MenuList } from "./MenuList";
 import { OrderTimeline } from "./OrderTimeline";
-import { PastOrders } from "./PastOrders";
 import {
   buildCartLine,
   isShopSnapshot,
@@ -38,6 +37,7 @@ export function CustomerScreen() {
   const [customer, setCustomer] = useState("");
   const [address, setAddress] = useState("");
   const [notes, setNotes] = useState("");
+  const [checkoutOpen, setCheckoutOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [placeError, setPlaceError] = useState<string | null>(null);
   const [activeOrderId, setActiveOrderId] = useState<string | null>(null);
@@ -86,6 +86,10 @@ export function CustomerScreen() {
   }, []);
 
   useEffect(() => {
+    if (cart.length === 0) setCheckoutOpen(false);
+  }, [cart.length]);
+
+  useEffect(() => {
     if (!activeOrderId) return;
     try {
       sessionStorage.setItem(ACTIVE_ORDER_STORAGE_KEY, activeOrderId);
@@ -130,6 +134,12 @@ export function CustomerScreen() {
 
   function removeLine(key: string) {
     setCart((current) => current.filter((line) => line.key !== key));
+  }
+
+  function beginCheckout() {
+    if (submitting || cart.length === 0) return;
+    setPlaceError(null);
+    setCheckoutOpen(true);
   }
 
   async function placeOrder(event: FormEvent<HTMLFormElement>) {
@@ -184,6 +194,7 @@ export function CustomerScreen() {
       }
       setCart([]);
       setNotes("");
+      setCheckoutOpen(false);
       void loadShop();
     } catch {
       setPending(null);
@@ -197,11 +208,6 @@ export function CustomerScreen() {
     snapshot?.orders.find((order) => order.id === activeOrderId) ??
     (placedOrder && placedOrder.id === activeOrderId ? placedOrder : null);
 
-  const pastOrders = (snapshot?.orders ?? [])
-    .filter((order) => order.id !== activeOrderId)
-    .slice()
-    .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
-
   const canPlace =
     !submitting &&
     cart.length > 0 &&
@@ -209,52 +215,60 @@ export function CustomerScreen() {
     address.trim().length > 0;
 
   return (
-    <>
-      <section className={styles.section}>
-        <h2 className={styles.heading}>Menu</h2>
-        {loadError ? (
-          <p className={styles.error} role="alert">
-            {loadError}
-          </p>
-        ) : null}
-        {snapshot ? (
-          <MenuList menu={snapshot.menu} onAdd={addToCart} />
-        ) : loadError ? null : (
-          <p>Loading the menu.</p>
-        )}
-      </section>
-      <CartPanel lines={cart} onQuantity={setQuantity} onRemove={removeLine} />
-      <CheckoutForm
-        customer={customer}
-        address={address}
-        notes={notes}
-        canPlace={canPlace}
-        submitting={submitting}
-        error={placeError}
-        onCustomer={setCustomer}
-        onAddress={setAddress}
-        onNotes={setNotes}
-        onSubmit={placeOrder}
-      />
-      {activeOrder ? (
-        <OrderTimeline
-          order={activeOrder}
-          events={snapshot?.events ?? []}
-          fallbackDetail={fallbackDetails[activeOrder.id] ?? null}
-        />
-      ) : activeOrderId ? (
+    <div className={styles.layout}>
+      <div className={styles.menuColumn}>
         <section className={styles.section}>
-          <h2 className={styles.heading}>Order status</h2>
-          <p>Waiting for the order status.</p>
+          <h2 className={styles.heading}>Menu</h2>
+          <p className={styles.muted}>Choose an item to set the size and toppings.</p>
+          {loadError ? (
+            <p className={styles.error} role="alert">
+              {loadError}
+            </p>
+          ) : null}
+          {snapshot ? (
+            <MenuList menu={snapshot.menu} onAdd={addToCart} />
+          ) : loadError ? null : (
+            <p>Loading the menu.</p>
+          )}
         </section>
-      ) : null}
-      <PastOrders
-        orders={pastOrders}
-        events={snapshot?.events ?? []}
-        fallbackDetails={fallbackDetails}
-        ready={snapshot !== null}
-      />
-    </>
+        {activeOrder ? (
+          <OrderTimeline
+            order={activeOrder}
+            events={snapshot?.events ?? []}
+            fallbackDetail={fallbackDetails[activeOrder.id] ?? null}
+          />
+        ) : activeOrderId ? (
+          <section className={styles.section}>
+            <h2 className={styles.heading}>Order status</h2>
+            <p>Waiting for the order status.</p>
+          </section>
+        ) : null}
+      </div>
+      <aside className={styles.cartColumn}>
+        <CartPanel
+          lines={cart}
+          checkoutOpen={checkoutOpen}
+          onQuantity={setQuantity}
+          onRemove={removeLine}
+          onPlace={beginCheckout}
+        />
+        {checkoutOpen && cart.length > 0 ? (
+          <CheckoutForm
+            customer={customer}
+            address={address}
+            notes={notes}
+            canPlace={canPlace}
+            submitting={submitting}
+            error={placeError}
+            onCustomer={setCustomer}
+            onAddress={setAddress}
+            onNotes={setNotes}
+            onBack={() => setCheckoutOpen(false)}
+            onSubmit={placeOrder}
+          />
+        ) : null}
+      </aside>
+    </div>
   );
 }
 

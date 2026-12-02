@@ -15,6 +15,7 @@ import {
   type SavedWeek,
   type ScheduleView,
 } from "./schedule";
+import { resolveToppingId } from "./toppings";
 import {
   DRIVER_NAMES,
   type AvailableDriver,
@@ -107,19 +108,29 @@ function isRequestedStatus(value: string): value is RequestedStatus {
 }
 
 function load(): StoreData {
-  if (memory) return memory;
-  if (existsSync(storePath)) {
-    const raw = readFileSync(storePath, "utf8");
-    const parsed: unknown = JSON.parse(raw);
-    if (!isStoreData(parsed)) {
-      throw new Error("data/store.json is not a shop store.");
+  if (!memory) {
+    if (existsSync(storePath)) {
+      const raw = readFileSync(storePath, "utf8");
+      const parsed: unknown = JSON.parse(raw);
+      if (!isStoreData(parsed)) {
+        throw new Error("data/store.json is not a shop store.");
+      }
+      memory = normalize(parsed);
+    } else {
+      memory = seed();
+      save(memory);
     }
-    memory = normalize(parsed);
-    return memory;
   }
-  memory = seed();
-  save(memory);
+  ensureMenu(memory);
   return memory;
+}
+
+/** The catalog lives in code. Refresh a saved store without touching orders. */
+function ensureMenu(data: StoreData): void {
+  const next = seedMenu();
+  if (JSON.stringify(data.menu) === JSON.stringify(next)) return;
+  data.menu = next;
+  save(data);
 }
 
 function isStoreData(value: unknown): value is StoreData {
@@ -170,24 +181,79 @@ function seed(): StoreData {
 }
 
 function seedMenu(): MenuItem[] {
+  const extras = pizzaToppings();
   return [
-    pizza(
-      "cheese",
-      "Cheese",
-      "Tomato sauce and mozzarella.",
-      sizes(10, 13, 16),
+    pizza("cheese", "Cheese", "Tomato sauce and mozzarella.", sizes(10, 13, 16), extras, []),
+    pizza("pepperoni", "Pepperoni", "Cheese pie with a layer of pepperoni.", sizes(12, 15, 18), extras, ["pepperoni"]),
+    pizza("sausage", "Sausage", "Sausage, peppers, and onions.", sizes(13, 16, 19), extras, ["sausage", "peppers", "onions"]),
+    pizza("garden", "Garden", "Peppers, onions, and mushrooms on a cheese pie.", sizes(12, 15, 18), extras, ["peppers", "onions", "mushrooms"]),
+    pizza("margherita", "Margherita", "Fresh mozzarella, basil, and olive oil.", sizes(13, 16, 19), extras, ["basil"]),
+    pizza("meat", "Meat", "Pepperoni, sausage, and bacon.", sizes(14, 17, 21), extras, ["pepperoni", "sausage", "bacon"]),
+    pizza("hawaiian", "Hawaiian", "Ham and pineapple.", sizes(13, 16, 19), extras, ["ham", "pineapple"]),
+    pizza("white", "White", "Ricotta, mozzarella, and roasted garlic. No tomato sauce.", sizes(13, 16, 20), extras, ["garlic"]),
+    pizza("bbq-chicken", "BBQ chicken", "Chicken, red onion, and barbecue sauce.", sizes(14, 17, 21), extras, ["chicken", "onions"]),
+    pizza("mushroom", "Mushroom", "Roasted mushrooms and mozzarella.", sizes(12, 15, 18), extras, ["mushrooms"]),
+    item(
+      "side-knots",
+      "Garlic knots",
+      "Warm knots tossed with garlic butter.",
+      [
+        { id: "half", name: "Half dozen", price: 6 },
+        { id: "dozen", name: "Dozen", price: 10 },
+      ],
+      [{ id: "cheese", name: "Extra cheese", price: 1.5 }],
     ),
-    pizza(
-      "pepperoni",
-      "Pepperoni",
-      "Cheese pie with a layer of pepperoni.",
-      sizes(12, 15, 18),
+    item(
+      "side-bread",
+      "Cheesy bread",
+      "Breadsticks covered in mozzarella.",
+      [
+        { id: "small", name: "Small", price: 7 },
+        { id: "large", name: "Large", price: 11 },
+      ],
+      [],
     ),
-    pizza(
-      "garden",
-      "Garden",
-      "Peppers, onions, and mushrooms on a cheese pie.",
-      sizes(12, 15, 18),
+    item(
+      "side-wings",
+      "Wings",
+      "Crispy wings. Pick a sauce.",
+      [
+        { id: "6", name: "6 pieces", price: 9 },
+        { id: "12", name: "12 pieces", price: 16 },
+        { id: "18", name: "18 pieces", price: 22 },
+      ],
+      [
+        { id: "buffalo", name: "Buffalo", price: 0 },
+        { id: "bbq", name: "BBQ", price: 0 },
+        { id: "garlic", name: "Garlic parmesan", price: 0 },
+      ],
+    ),
+    item(
+      "side-salad",
+      "House salad",
+      "Greens, tomato, and onion.",
+      [
+        { id: "side", name: "Side", price: 5 },
+        { id: "entree", name: "Entrée", price: 9 },
+      ],
+      [{ id: "chicken", name: "Grilled chicken", price: 3 }],
+    ),
+    item(
+      "drink-soda",
+      "Soda",
+      "Coke, Sprite, or the shop soda. Say which in the notes.",
+      [
+        { id: "can", name: "Can", price: 2 },
+        { id: "bottle", name: "2 liter", price: 3.5 },
+      ],
+      [],
+    ),
+    item(
+      "drink-water",
+      "Water",
+      "A cold bottle.",
+      [{ id: "bottle", name: "Bottle", price: 1.5 }],
+      [],
     ),
   ];
 }
@@ -197,13 +263,34 @@ function pizza(
   name: string,
   description: string,
   pizzaSizes: MenuSize[],
+  pieToppings: MenuTopping[],
+  includedIds: string[],
+): MenuItem {
+  const included = new Set(includedIds);
+  return item(
+    id,
+    name,
+    description,
+    pizzaSizes,
+    pieToppings.map((topping) =>
+      included.has(topping.id) ? { ...topping, id: `in:${topping.id}` } : topping,
+    ),
+  );
+}
+
+function item(
+  id: string,
+  name: string,
+  description: string,
+  itemSizes: MenuSize[],
+  itemToppings: MenuTopping[],
 ): MenuItem {
   return {
     id,
     name,
     description,
-    sizes: pizzaSizes,
-    toppings: toppings(),
+    sizes: itemSizes,
+    toppings: itemToppings,
   };
 }
 
@@ -215,13 +302,23 @@ function sizes(small: number, medium: number, large: number): MenuSize[] {
   ];
 }
 
-function toppings(): MenuTopping[] {
+function pizzaToppings(): MenuTopping[] {
   return [
     { id: "pepperoni", name: "Pepperoni", price: 2 },
+    { id: "sausage", name: "Sausage", price: 2 },
+    { id: "bacon", name: "Bacon", price: 2.5 },
+    { id: "ham", name: "Ham", price: 2 },
+    { id: "chicken", name: "Chicken", price: 3 },
     { id: "mushrooms", name: "Mushrooms", price: 1.5 },
     { id: "onions", name: "Onions", price: 1 },
-    { id: "sausage", name: "Sausage", price: 2 },
+    { id: "peppers", name: "Peppers", price: 1 },
     { id: "olives", name: "Olives", price: 1.5 },
+    { id: "jalapenos", name: "Jalapeños", price: 1 },
+    { id: "basil", name: "Basil", price: 1.5 },
+    { id: "pineapple", name: "Pineapple", price: 1.5 },
+    { id: "spinach", name: "Spinach", price: 1.5 },
+    { id: "extra-cheese", name: "Extra cheese", price: 1.5 },
+    { id: "garlic", name: "Garlic", price: 1 },
   ];
 }
 
@@ -411,11 +508,11 @@ function buildItems(
     const seen = new Set<string>();
     const chosen: OrderTopping[] = [];
     for (const toppingId of item.toppingIds) {
-      if (seen.has(toppingId)) return { error: "A topping was listed twice." };
-      seen.add(toppingId);
-      const topping = menuItem.toppings.find((entry) => entry.id === toppingId);
-      if (!topping) return { error: "Unknown topping." };
-      chosen.push({ id: topping.id, name: topping.name, price: topping.price });
+      const resolved = resolveToppingId(menuItem.toppings, toppingId);
+      if ("error" in resolved) return { error: resolved.error };
+      if (seen.has(resolved.baseId)) return { error: "A topping was listed twice." };
+      seen.add(resolved.baseId);
+      chosen.push(resolved.topping);
     }
 
     const unitPrice = roundMoney(

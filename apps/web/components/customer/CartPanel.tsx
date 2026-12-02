@@ -6,11 +6,13 @@ import styles from "./customer.module.css";
 
 type CartPanelProps = {
   lines: CartLine[];
+  checkoutOpen: boolean;
   onQuantity: (key: string, quantity: number) => void;
   onRemove: (key: string) => void;
+  onPlace: () => void;
 };
 
-export function CartPanel({ lines, onQuantity, onRemove }: CartPanelProps) {
+export function CartPanel({ lines, checkoutOpen, onQuantity, onRemove, onPlace }: CartPanelProps) {
   return (
     <section className={styles.section}>
       <h2 className={styles.heading}>Cart</h2>
@@ -73,6 +75,11 @@ export function CartPanel({ lines, onQuantity, onRemove }: CartPanelProps) {
             </article>
           ))}
           <p className={styles.total}>Total {formatDollars(cartTotal(lines))}</p>
+          {checkoutOpen ? null : (
+            <button type="button" className={`${styles.button} ${styles.submit}`} onClick={onPlace}>
+              Place order
+            </button>
+          )}
         </div>
       )}
     </section>
