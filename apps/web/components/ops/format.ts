@@ -205,15 +205,15 @@ export function guidance(order: Order, view: "company" | "driver"): string {
     case "assigned":
       return view === "driver"
         ? "Accept this order. It stays Assigned until Fredi confirms."
-        : `${driver} accepts this from the Driver view. Reassign asks Fredi for someone else.`;
+        : `${driver} accepts this. Reassign asks Fredi for someone else.`;
     case "accepted":
       return view === "driver"
         ? "Mark it picked up when you have the order. It stays Accepted until Fredi confirms."
-        : `${driver} picks this up from the Driver view.`;
+        : `${driver} picks this up.`;
     case "picked_up":
       return view === "driver"
         ? "Mark it delivered at the door. It stays Picked up until Fredi confirms."
-        : `${driver} delivers this from the Driver view.`;
+        : `${driver} delivers this.`;
     case "delivered":
       return "Delivered. Fredi already confirmed this.";
   }

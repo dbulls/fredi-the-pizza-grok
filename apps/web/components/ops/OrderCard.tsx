@@ -8,16 +8,19 @@ export function OrderCard({
   note,
   guidance,
   changed,
+  className,
   children,
 }: {
   order: Order;
   note: string | null;
   guidance: string;
   changed: boolean;
+  className?: string;
   children?: ReactNode;
 }) {
+  const tone = [styles.card, changed ? styles.cardChanged : "", className ?? ""].filter(Boolean).join(" ");
   return (
-    <article className={changed ? `${styles.card} ${styles.cardChanged}` : styles.card}>
+    <article className={tone}>
       <div className={styles.cardHeader}>
         <h3 className={styles.cardTitle}>{order.customer}</h3>
         <span className={styles.status}>{statusLabel(order.status)}</span>
