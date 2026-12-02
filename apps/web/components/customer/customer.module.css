@@ -1,0 +1,130 @@
+.section {
+  margin-top: 1.75rem;
+}
+
+.heading {
+  margin: 0 0 0.75rem;
+  font-size: 1.25rem;
+  font-weight: 600;
+}
+
+.card {
+  margin: 0 0 0.75rem;
+  padding: 0.75rem;
+  border: 1px solid #cccccc;
+}
+
+.cardTitle {
+  margin: 0 0 0.35rem;
+  font-size: 1.05rem;
+  font-weight: 600;
+}
+
+.fieldset {
+  margin: 0.75rem 0;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid #cccccc;
+}
+
+.choice {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  margin: 0.25rem 0;
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  margin-bottom: 0.75rem;
+}
+
+.input,
+.textarea,
+.quantityInput {
+  font: inherit;
+  padding: 0.4rem 0.5rem;
+  border: 1px solid #888888;
+  background: #ffffff;
+  color: inherit;
+}
+
+.input,
+.textarea {
+  width: 100%;
+}
+
+.quantityInput {
+  width: 4.5rem;
+}
+
+.button {
+  font: inherit;
+  padding: 0.35rem 0.75rem;
+  border: 1px solid #1a1a1a;
+  background: #ffffff;
+  color: inherit;
+  cursor: pointer;
+}
+
+.button:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+.submit {
+  background: #1a1a1a;
+  color: #ffffff;
+}
+
+.timeline {
+  list-style: none;
+  margin: 0.5rem 0 0;
+  padding: 0;
+}
+
+.step {
+  margin: 0.4rem 0;
+  padding: 0.15rem 0 0.15rem 0.7rem;
+  border-left: 3px solid #cccccc;
+}
+
+.done {
+  border-left-color: #1a1a1a;
+}
+
+.current {
+  border-left-color: #0b3d91;
+  font-weight: 600;
+}
+
+.upcoming {
+  border-left-color: #dddddd;
+  color: #555555;
+}
+
+.muted {
+  color: #444444;
+}
+
+.total {
+  font-weight: 600;
+}
+
+.failed,
+.error {
+  color: #8a1f11;
+  font-weight: 600;
+}
+
+.orderId {
+  overflow-wrap: anywhere;
+}

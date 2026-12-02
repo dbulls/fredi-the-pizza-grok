@@ -1,0 +1,766 @@
+/**
+ * In-memory shop, flushed to data/store.json on every change.
+ * activeOrderCount is counted when a snapshot or wake is built.
+ * Wake failures are stored here as status dispatch_failed and a wake log row.
+ */
+
+import { randomUUID } from "node:crypto";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import path from "node:path";
+import {
+  DRIVER_NAMES,
+  type AvailableDriver,
+  type CallbackPayload,
+  type Driver,
+  type DriverName,
+  type EventLogEntry,
+  type MenuItem,
+  type MenuSize,
+  type MenuTopping,
+  type Order,
+  type OrderItem,
+  type OrderStatus,
+  type OrderTopping,
+  type PlaceOrderItem,
+  type RequestedStatus,
+  type ShopSnapshot,
+  type WakeEvent,
+  type WakeOrder,
+} from "./types";
+
+const ACTIVE_STATUSES: ReadonlySet<OrderStatus> = new Set([
+  "assigned",
+  "accepted",
+  "picked_up",
+]);
+
+const STATUS_BEFORE: Record<RequestedStatus, OrderStatus> = {
+  accepted: "assigned",
+  picked_up: "accepted",
+  delivered: "picked_up",
+};
+
+type StoreData = {
+  menu: MenuItem[];
+  drivers: Driver[];
+  orders: Order[];
+  events: EventLogEntry[];
+};
+
+export type PendingWake =
+  | { event: "order.placed" | "order.reassign" }
+  | { event: "delivery.updated"; requestedStatus: RequestedStatus };
+
+export type StoreFailure = { ok: false; status: number; error: string };
+
+export type CallbackResult = {
+  status: number;
+  body: { ok: true } | { error: string };
+};
+
+type WakeRecord = {
+  orderId: string;
+  event: WakeEvent;
+  ok: boolean;
+  detail: string;
+  statusAtSend: OrderStatus | null;
+};
+
+let memory: StoreData | null = null;
+
+const storePath = resolveStorePath();
+
+function resolveStorePath(): string {
+  const cwd = process.cwd();
+  const nested = path.join(cwd, "apps", "web");
+  const root = existsSync(path.join(cwd, "lib", "types.ts"))
+    ? cwd
+    : existsSync(path.join(nested, "lib", "types.ts"))
+      ? nested
+      : cwd;
+  return path.join(root, "data", "store.json");
+}
+
+function nowIso(): string {
+  return new Date().toISOString();
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+export function isDriverName(value: string): value is DriverName {
+  return (DRIVER_NAMES as readonly string[]).includes(value);
+}
+
+function isRequestedStatus(value: string): value is RequestedStatus {
+  return value === "accepted" || value === "picked_up" || value === "delivered";
+}
+
+function load(): StoreData {
+  if (memory) return memory;
+  if (existsSync(storePath)) {
+    const raw = readFileSync(storePath, "utf8");
+    const parsed: unknown = JSON.parse(raw);
+    if (!isStoreData(parsed)) {
+      throw new Error("data/store.json is not a shop store.");
+    }
+    memory = parsed;
+    return memory;
+  }
+  memory = seed();
+  save(memory);
+  return memory;
+}
+
+function isStoreData(value: unknown): value is StoreData {
+  if (!isRecord(value)) return false;
+  return (
+    Array.isArray(value.menu) &&
+    Array.isArray(value.drivers) &&
+    Array.isArray(value.orders) &&
+    Array.isArray(value.events)
+  );
+}
+
+function save(data: StoreData): void {
+  mkdirSync(path.dirname(storePath), { recursive: true });
+  writeFileSync(storePath, `${JSON.stringify(data, null, 2)}\n`, "utf8");
+}
+
+function seed(): StoreData {
+  return {
+    menu: seedMenu(),
+    drivers: seedDrivers(),
+    orders: [],
+    events: [],
+  };
+}
+
+function seedMenu(): MenuItem[] {
+  return [
+    pizza(
+      "cheese",
+      "Cheese",
+      "Tomato sauce and mozzarella.",
+      sizes(10, 13, 16),
+    ),
+    pizza(
+      "pepperoni",
+      "Pepperoni",
+      "Cheese pie with a layer of pepperoni.",
+      sizes(12, 15, 18),
+    ),
+    pizza(
+      "garden",
+      "Garden",
+      "Peppers, onions, and mushrooms on a cheese pie.",
+      sizes(12, 15, 18),
+    ),
+  ];
+}
+
+function pizza(
+  id: string,
+  name: string,
+  description: string,
+  pizzaSizes: MenuSize[],
+): MenuItem {
+  return {
+    id,
+    name,
+    description,
+    sizes: pizzaSizes,
+    toppings: toppings(),
+  };
+}
+
+function sizes(small: number, medium: number, large: number): MenuSize[] {
+  return [
+    { id: "small", name: "Small", price: small },
+    { id: "medium", name: "Medium", price: medium },
+    { id: "large", name: "Large", price: large },
+  ];
+}
+
+function toppings(): MenuTopping[] {
+  return [
+    { id: "pepperoni", name: "Pepperoni", price: 2 },
+    { id: "mushrooms", name: "Mushrooms", price: 1.5 },
+    { id: "onions", name: "Onions", price: 1 },
+    { id: "sausage", name: "Sausage", price: 2 },
+    { id: "olives", name: "Olives", price: 1.5 },
+  ];
+}
+
+function seedDrivers(): Driver[] {
+  return [
+    { id: "Dez", name: "Dez", available: true },
+    { id: "Devin", name: "Devin", available: true },
+    { id: "Payne", name: "Payne", available: true },
+    { id: "Rod", name: "Rod", available: true },
+    { id: "Jalen", name: "Jalen", available: true },
+    { id: "Lateef", name: "Lateef", available: true },
+  ];
+}
+
+function countActive(driverId: DriverName, orders: Order[]): number {
+  return orders.filter(
+    (order) => order.driverId === driverId && ACTIVE_STATUSES.has(order.status),
+  ).length;
+}
+
+function toAvailableDriver(driver: Driver, orders: Order[]): AvailableDriver {
+  const activeOrderCount = countActive(driver.id, orders);
+  switch (driver.id) {
+    case "Dez":
+      return { id: "Dez", name: "Dez", available: driver.available, activeOrderCount };
+    case "Devin":
+      return { id: "Devin", name: "Devin", available: driver.available, activeOrderCount };
+    case "Payne":
+      return { id: "Payne", name: "Payne", available: driver.available, activeOrderCount };
+    case "Rod":
+      return { id: "Rod", name: "Rod", available: driver.available, activeOrderCount };
+    case "Jalen":
+      return { id: "Jalen", name: "Jalen", available: driver.available, activeOrderCount };
+    case "Lateef":
+      return { id: "Lateef", name: "Lateef", available: driver.available, activeOrderCount };
+  }
+}
+
+function toWakeOrder(order: Order): WakeOrder {
+  return {
+    id: order.id,
+    customer: order.customer,
+    address: order.address,
+    items: order.items,
+    notes: order.notes,
+    status: order.status,
+    driverId: order.driverId,
+  };
+}
+
+export function getSnapshot(): ShopSnapshot {
+  const data = load();
+  return {
+    menu: data.menu,
+    orders: data.orders,
+    drivers: data.drivers.map((driver) => toAvailableDriver(driver, data.orders)),
+    events: data.events,
+  };
+}
+
+export function getOrder(orderId: string): Order | null {
+  return load().orders.find((order) => order.id === orderId) ?? null;
+}
+
+export function getWakeContext(orderId: string): {
+  order: WakeOrder;
+  availableDrivers: AvailableDriver[];
+  status: OrderStatus;
+} | null {
+  const data = load();
+  const order = data.orders.find((item) => item.id === orderId);
+  if (!order) return null;
+  return {
+    order: structuredClone(toWakeOrder(order)),
+    availableDrivers: data.drivers.map((driver) => toAvailableDriver(driver, data.orders)),
+    status: order.status,
+  };
+}
+
+export function placeOrder(body: unknown): { ok: true; order: Order } | { ok: false; error: string } {
+  const data = load();
+  const parsed = parsePlaceOrder(body);
+  if ("error" in parsed) return { ok: false, error: parsed.error };
+
+  const built = buildItems(data.menu, parsed.items);
+  if ("error" in built) return { ok: false, error: built.error };
+
+  const timestamp = nowIso();
+  const order: Order = {
+    id: randomUUID(),
+    customer: parsed.customer,
+    address: parsed.address,
+    items: built.items,
+    notes: parsed.notes,
+    status: "received",
+    driverId: null,
+    createdAt: timestamp,
+    updatedAt: timestamp,
+  };
+  data.orders.push(order);
+  save(data);
+  return { ok: true, order };
+}
+
+function parsePlaceOrder(
+  body: unknown,
+): { customer: string; address: string; notes: string; items: PlaceOrderItem[] } | { error: string } {
+  if (!isRecord(body)) return { error: "Expected an order." };
+  if (typeof body.customer !== "string" || body.customer.trim().length === 0) {
+    return { error: "Customer name is required." };
+  }
+  if (typeof body.address !== "string" || body.address.trim().length === 0) {
+    return { error: "Address is required." };
+  }
+  if (body.notes !== undefined && body.notes !== null && typeof body.notes !== "string") {
+    return { error: "Notes must be text." };
+  }
+  if (!Array.isArray(body.items) || body.items.length === 0) {
+    return { error: "Add at least one pizza." };
+  }
+
+  const items: PlaceOrderItem[] = [];
+  for (const item of body.items) {
+    const parsed = parsePlaceItem(item);
+    if ("error" in parsed) return parsed;
+    items.push(parsed.item);
+  }
+
+  return {
+    customer: body.customer.trim(),
+    address: body.address.trim(),
+    notes: typeof body.notes === "string" ? body.notes.trim() : "",
+    items,
+  };
+}
+
+function parsePlaceItem(value: unknown): { item: PlaceOrderItem } | { error: string } {
+  if (!isRecord(value)) return { error: "Each item must be an object." };
+  if (typeof value.menuItemId !== "string" || value.menuItemId.length === 0) {
+    return { error: "Unknown menu item." };
+  }
+  if (typeof value.sizeId !== "string" || value.sizeId.length === 0) {
+    return { error: "Unknown size." };
+  }
+  if (!Array.isArray(value.toppingIds) || value.toppingIds.some((id) => typeof id !== "string")) {
+    return { error: "Toppings must be a list." };
+  }
+  if (!Number.isInteger(value.quantity) || (value.quantity as number) < 1) {
+    return { error: "Quantity must be a positive whole number." };
+  }
+  return {
+    item: {
+      menuItemId: value.menuItemId,
+      sizeId: value.sizeId,
+      toppingIds: value.toppingIds as string[],
+      quantity: value.quantity as number,
+    },
+  };
+}
+
+function buildItems(
+  menu: MenuItem[],
+  items: PlaceOrderItem[],
+): { items: OrderItem[] } | { error: string } {
+  const built: OrderItem[] = [];
+  for (const item of items) {
+    const menuItem = menu.find((entry) => entry.id === item.menuItemId);
+    if (!menuItem) return { error: "Unknown menu item." };
+    const size = menuItem.sizes.find((entry) => entry.id === item.sizeId);
+    if (!size) return { error: "Unknown size." };
+
+    const seen = new Set<string>();
+    const chosen: OrderTopping[] = [];
+    for (const toppingId of item.toppingIds) {
+      if (seen.has(toppingId)) return { error: "A topping was listed twice." };
+      seen.add(toppingId);
+      const topping = menuItem.toppings.find((entry) => entry.id === toppingId);
+      if (!topping) return { error: "Unknown topping." };
+      chosen.push({ id: topping.id, name: topping.name, price: topping.price });
+    }
+
+    const unitPrice = roundMoney(
+      size.price + chosen.reduce((sum, topping) => sum + topping.price, 0),
+    );
+    built.push({
+      menuItemId: menuItem.id,
+      name: menuItem.name,
+      sizeId: size.id,
+      sizeName: size.name,
+      toppings: chosen,
+      quantity: item.quantity,
+      unitPrice,
+    });
+  }
+  return { items: built };
+}
+
+function roundMoney(amount: number): number {
+  return Math.round(amount * 100) / 100;
+}
+
+export function setDriverAvailability(
+  body: unknown,
+): { ok: true; driver: AvailableDriver } | { ok: false; error: string } {
+  if (!isRecord(body) || typeof body.driverId !== "string" || !isDriverName(body.driverId)) {
+    return { ok: false, error: "Unknown driver." };
+  }
+  if (typeof body.available !== "boolean") {
+    return { ok: false, error: "Available must be true or false." };
+  }
+
+  const data = load();
+  const driver = data.drivers.find((item) => item.id === body.driverId);
+  if (!driver) return { ok: false, error: "Unknown driver." };
+  driver.available = body.available;
+  save(data);
+  return { ok: true, driver: toAvailableDriver(driver, data.orders) };
+}
+
+export function retryRequest(
+  orderId: string,
+): { ok: true; event: "order.placed" | "order.reassign" } | StoreFailure {
+  const order = getOrder(orderId);
+  if (!order) return { ok: false, status: 404, error: "Unknown order." };
+  if (order.status !== "dispatch_failed" && order.status !== "waiting") {
+    return {
+      ok: false,
+      status: 409,
+      error: "Retry is only for waiting or dispatch failed orders.",
+    };
+  }
+  return { ok: true, event: order.driverId ? "order.reassign" : "order.placed" };
+}
+
+export function opsRequest(orderId: string, body: unknown): { ok: true; wake: PendingWake } | StoreFailure {
+  const order = getOrder(orderId);
+  if (!order) return { ok: false, status: 404, error: "Unknown order." };
+
+  const action = isRecord(body) ? body.action : undefined;
+  if (
+    action !== "accept" &&
+    action !== "picked_up" &&
+    action !== "delivered" &&
+    action !== "reassign"
+  ) {
+    return { ok: false, status: 400, error: "Unknown order action." };
+  }
+
+  if (action === "reassign") {
+    if (order.driverId === null || !ACTIVE_STATUSES.has(order.status)) {
+      return {
+        ok: false,
+        status: 409,
+        error: "Reassign is only for orders that already have a driver.",
+      };
+    }
+    return { ok: true, wake: { event: "order.reassign" } };
+  }
+
+  const required = action === "accept" ? "assigned" : action === "picked_up" ? "accepted" : "picked_up";
+  const requestedStatus: RequestedStatus =
+    action === "accept" ? "accepted" : action === "picked_up" ? "picked_up" : "delivered";
+  if (order.status !== required) {
+    const label = action === "accept" ? "Accept" : action === "picked_up" ? "Picked up" : "Delivered";
+    return {
+      ok: false,
+      status: 409,
+      error: `${label} is only the next step after ${required.replaceAll("_", " ")}.`,
+    };
+  }
+  return { ok: true, wake: { event: "delivery.updated", requestedStatus } };
+}
+
+/**
+ * Stores the outbound wake. A failed HTTP wake sets dispatch_failed when the
+ * order is still in the status it had when the wake was sent.
+ * A successful wake does not advance status and does not pick a driver.
+ */
+export function recordWakeResult(input: WakeRecord): EventLogEntry {
+  const data = load();
+  const order = data.orders.find((item) => item.id === input.orderId);
+
+  if (
+    order &&
+    !input.ok &&
+    input.statusAtSend !== null &&
+    order.status === input.statusAtSend &&
+    order.status !== "dispatch_failed"
+  ) {
+    order.status = "dispatch_failed";
+    order.updatedAt = nowIso();
+  }
+
+  const entry: EventLogEntry = {
+    id: randomUUID(),
+    at: nowIso(),
+    kind: "wake",
+    orderId: input.orderId,
+    event: input.event,
+    ok: input.ok,
+    detail: publicDetail(input.detail),
+  };
+  data.events.push(entry);
+  save(data);
+  console.log(JSON.stringify(entry));
+  return entry;
+}
+
+export function recordUnauthorizedCallback(body: unknown): void {
+  if (!isRecord(body)) return;
+  const action = body.action;
+  if (action !== "assign" && action !== "wait" && action !== "status") return;
+  const orderId =
+    typeof body.orderId === "string" && body.orderId.trim().length > 0
+      ? body.orderId.slice(0, 200)
+      : "unknown";
+  appendCallback(load(), {
+    orderId,
+    action,
+    ok: false,
+    detail: "Rejected callback: bad secret.",
+  });
+}
+
+export function handleCallback(body: unknown): CallbackResult {
+  const data = load();
+  const parsed = parseCallback(body);
+  if (!parsed.ok) {
+    if (parsed.action) {
+      appendCallback(data, {
+        orderId: parsed.orderId,
+        action: parsed.action,
+        ok: false,
+        detail: publicDetail(parsed.error),
+      });
+    }
+    return { status: parsed.status, body: { error: parsed.error } };
+  }
+
+  const payload = parsed.payload;
+  const order = data.orders.find((item) => item.id === payload.orderId);
+  if (!order) {
+    return rejectCallback(data, payload.orderId, payload.action, 404, "Rejected callback: unknown order.");
+  }
+
+  if (payload.action === "assign") {
+    return applyAssign(data, order, payload);
+  }
+  if (payload.action === "wait") {
+    order.status = "waiting";
+    order.updatedAt = nowIso();
+    appendCallback(data, {
+      orderId: order.id,
+      action: "wait",
+      ok: true,
+      detail: withReason("Waiting.", payload.reason),
+    });
+    return { status: 200, body: { ok: true } };
+  }
+
+  return applyStatus(data, order, payload);
+}
+
+function applyAssign(data: StoreData, order: Order, payload: LooseAssign): CallbackResult {
+  if (!isDriverName(payload.driverId)) {
+    return rejectCallback(
+      data,
+      order.id,
+      "assign",
+      400,
+      withReason("Rejected callback: unknown driver.", payload.reason),
+    );
+  }
+  const driverId = payload.driverId;
+  const driver = data.drivers.find((item) => item.id === driverId);
+  if (!driver) {
+    return rejectCallback(
+      data,
+      order.id,
+      "assign",
+      400,
+      withReason("Rejected callback: unknown driver.", payload.reason),
+    );
+  }
+  if (!driver.available) {
+    return rejectCallback(
+      data,
+      order.id,
+      "assign",
+      409,
+      withReason("Rejected callback: driver is unavailable.", payload.reason),
+    );
+  }
+  if (order.driverId === driverId) {
+    return rejectCallback(
+      data,
+      order.id,
+      "assign",
+      409,
+      withReason("Rejected callback: reassign repeats the current driver.", payload.reason),
+    );
+  }
+
+  order.driverId = driverId;
+  order.status = "assigned";
+  order.updatedAt = nowIso();
+  appendCallback(data, {
+    orderId: order.id,
+    action: "assign",
+    ok: true,
+    detail: withReason(`Assigned ${driverId}.`, payload.reason),
+  });
+  return { status: 200, body: { ok: true } };
+}
+
+function applyStatus(data: StoreData, order: Order, payload: LooseStatus): CallbackResult {
+  if (!isRequestedStatus(payload.status)) {
+    return rejectCallback(
+      data,
+      order.id,
+      "status",
+      409,
+      withReason("Rejected callback: status does not match the last request.", payload.reason),
+    );
+  }
+  const requested = lastRequestedStatus(data, order.id);
+  if (payload.status !== requested) {
+    return rejectCallback(
+      data,
+      order.id,
+      "status",
+      409,
+      withReason("Rejected callback: status does not match the last request.", payload.reason),
+    );
+  }
+  if (order.status !== STATUS_BEFORE[payload.status]) {
+    return rejectCallback(
+      data,
+      order.id,
+      "status",
+      409,
+      withReason("Rejected callback: status is not the next step.", payload.reason),
+    );
+  }
+
+  order.status = payload.status;
+  order.updatedAt = nowIso();
+  appendCallback(data, {
+    orderId: order.id,
+    action: "status",
+    ok: true,
+    detail: withReason(`Set status to ${payload.status}.`, payload.reason),
+  });
+  return { status: 200, body: { ok: true } };
+}
+
+function rejectCallback(
+  data: StoreData,
+  orderId: string,
+  action: CallbackPayload["action"],
+  status: number,
+  detail: string,
+): CallbackResult {
+  appendCallback(data, { orderId, action, ok: false, detail });
+  return { status, body: { error: detail } };
+}
+
+function appendCallback(
+  data: StoreData,
+  input: {
+    orderId: string;
+    action: CallbackPayload["action"];
+    ok: boolean;
+    detail: string;
+  },
+): EventLogEntry {
+  const entry: EventLogEntry = {
+    id: randomUUID(),
+    at: nowIso(),
+    kind: "callback",
+    orderId: input.orderId,
+    action: input.action,
+    ok: input.ok,
+    detail: publicDetail(input.detail),
+  };
+  data.events.push(entry);
+  save(data);
+  console.log(JSON.stringify(entry));
+  return entry;
+}
+
+type LooseAssign = { action: "assign"; orderId: string; driverId: string; reason: string };
+type LooseWait = { action: "wait"; orderId: string; reason: string };
+type LooseStatus = { action: "status"; orderId: string; status: string; reason: string };
+type LooseCallback = LooseAssign | LooseWait | LooseStatus;
+
+type ParsedCallback =
+  | { ok: true; payload: LooseCallback }
+  | { ok: false; status: number; error: string; action: CallbackPayload["action"] | null; orderId: string };
+
+function parseCallback(body: unknown): ParsedCallback {
+  if (!isRecord(body)) {
+    return { ok: false, status: 400, error: "Expected a callback object.", action: null, orderId: "unknown" };
+  }
+
+  const action = body.action;
+  const orderId =
+    typeof body.orderId === "string" && body.orderId.trim().length > 0
+      ? body.orderId.slice(0, 200)
+      : "";
+  const reason = typeof body.reason === "string" ? body.reason : "";
+  const knownAction = action === "assign" || action === "wait" || action === "status";
+
+  if (!knownAction) {
+    return { ok: false, status: 400, error: "Unknown callback action.", action: null, orderId: orderId || "unknown" };
+  }
+  if (!orderId) {
+    return { ok: false, status: 400, error: "Callback orderId is required.", action, orderId: "unknown" };
+  }
+
+  if (action === "assign") {
+    if (typeof body.driverId !== "string" || body.driverId.length === 0) {
+      return { ok: false, status: 400, error: "Callback driverId is required.", action, orderId };
+    }
+    return { ok: true, payload: { action, orderId, driverId: body.driverId, reason } };
+  }
+
+  if (action === "wait") {
+    return { ok: true, payload: { action, orderId, reason } };
+  }
+
+  const status = typeof body.status === "string" ? body.status : "";
+  return { ok: true, payload: { action, orderId, status, reason } };
+}
+
+function lastRequestedStatus(data: StoreData, orderId: string): RequestedStatus | null {
+  for (let index = data.events.length - 1; index >= 0; index -= 1) {
+    const event = data.events[index];
+    if (event.kind !== "wake" || event.orderId !== orderId || event.event !== "delivery.updated") {
+      continue;
+    }
+    const status = requestedStatusFrom(event.detail);
+    if (status) return status;
+  }
+  return null;
+}
+
+function requestedStatusFrom(detail: string): RequestedStatus | null {
+  const matches = detail.match(/Requested status (accepted|picked_up|delivered)\./g);
+  const last = matches?.[matches.length - 1];
+  if (!last) return null;
+  const found = /Requested status (accepted|picked_up|delivered)\./.exec(last);
+  if (!found?.[1] || !isRequestedStatus(found[1])) return null;
+  return found[1];
+}
+
+function withReason(sentence: string, reason: string): string {
+  const trimmed = reason.trim();
+  return trimmed ? `${sentence} ${trimmed}` : sentence;
+}
+
+function publicDetail(detail: string): string {
+  let text = detail;
+  for (const name of ["FREDI_WEBHOOK_SECRET", "FREDI_CALLBACK_SECRET"]) {
+    const secret = process.env[name]?.trim() ?? "";
+    if (secret) text = text.split(secret).join("[redacted]");
+  }
+  const marker = text.match(/Requested status (?:accepted|picked_up|delivered)\./);
+  const suffix = marker?.[0] ?? "";
+  let body = suffix ? text.replace(suffix, "").trim() : text;
+  const budget = suffix ? 500 - suffix.length - 1 : 500;
+  if (body.length > budget) body = `${body.slice(0, Math.max(0, budget - 3))}...`;
+  return suffix ? `${body} ${suffix}`.trim() : body;
+}
