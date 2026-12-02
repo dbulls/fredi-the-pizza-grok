@@ -6,10 +6,8 @@ export function EventLog({ events }: { events: EventLogEntry[] }) {
   const rows = sortEvents(events);
 
   return (
-    <section aria-labelledby="ops-event-log">
-      <h2 id="ops-event-log" className={styles.sectionTitle}>
-        Event log
-      </h2>
+    <details className={styles.tuck}>
+      <summary className={styles.sectionTitle}>Event log</summary>
       <p className={styles.meta}>Wakes and callbacks from the latest snapshot.</p>
       {rows.length === 0 ? (
         <p>No wakes or callbacks yet.</p>
@@ -29,6 +27,6 @@ export function EventLog({ events }: { events: EventLogEntry[] }) {
           ))}
         </ul>
       )}
-    </section>
+    </details>
   );
 }

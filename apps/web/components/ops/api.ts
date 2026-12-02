@@ -1,4 +1,5 @@
-import type { DriverAvailabilityRequest, OpsOrderEvent, ShopSnapshot } from "@/lib/types";
+import type { DayShift, ScheduleView, Weekday } from "@/lib/schedule";
+import type { DriverAvailabilityRequest, DriverName, OpsOrderEvent, ShopSnapshot } from "@/lib/types";
 
 export async function fetchSnapshot(): Promise<ShopSnapshot> {
   const response = await fetch("/api/orders", {
@@ -52,6 +53,34 @@ export async function postDriverAvailability(body: DriverAvailabilityRequest): P
   }
 }
 
+export async function fetchSchedule(): Promise<ScheduleView> {
+  const response = await fetch("/api/schedule", {
+    method: "GET",
+    cache: "no-store",
+    headers: { Accept: "application/json" },
+  });
+  if (!response.ok) {
+    throw new Error(await readError(response));
+  }
+  return parseSchedule(await response.json());
+}
+
+/** Saves one driver's week. This route does not wake Fredi. */
+export async function postSchedule(driverId: DriverName, shifts: DayShift[]): Promise<ScheduleView> {
+  const response = await fetch("/api/schedule", {
+    method: "POST",
+    headers: {
+      Accept: "application/json",
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({ driverId, shifts }),
+  });
+  if (!response.ok) {
+    throw new Error(await readError(response));
+  }
+  return parseSchedule(await response.json());
+}
+
 function parseSnapshot(value: unknown): ShopSnapshot {
   if (!value || typeof value !== "object") {
     throw new Error("Shop snapshot was not an object.");
@@ -71,6 +100,48 @@ function parseSnapshot(value: unknown): ShopSnapshot {
     drivers: record.drivers,
     events: record.events,
   };
+}
+
+function parseSchedule(value: unknown): ScheduleView {
+  if (!value || typeof value !== "object") {
+    throw new Error("Weekly hours were not an object.");
+  }
+  const record = value as Partial<ScheduleView>;
+  if (typeof record.timeZone !== "string" || typeof record.now !== "string" || !Array.isArray(record.drivers)) {
+    throw new Error("Weekly hours are missing the shop clock or the drivers.");
+  }
+  if (!isWeekday(record.today) || typeof record.minutes !== "number") {
+    throw new Error("Weekly hours are missing today.");
+  }
+  const drivers = record.drivers.map((driver) => {
+    if (!driver || typeof driver !== "object") {
+      throw new Error("A driver week was not an object.");
+    }
+    const row = driver as ScheduleView["drivers"][number];
+    if (typeof row.driverId !== "string" || typeof row.fromSchedule !== "boolean" || !Array.isArray(row.shifts)) {
+      throw new Error("A driver week is incomplete.");
+    }
+    return {
+      driverId: row.driverId,
+      fromSchedule: row.fromSchedule,
+      shifts: row.shifts.map((shift) => ({
+        day: shift.day,
+        start: shift.start,
+        end: shift.end,
+      })),
+    };
+  });
+  return {
+    timeZone: record.timeZone,
+    now: record.now,
+    today: record.today,
+    minutes: record.minutes,
+    drivers,
+  };
+}
+
+function isWeekday(value: unknown): value is Weekday {
+  return value === 0 || value === 1 || value === 2 || value === 3 || value === 4 || value === 5 || value === 6;
 }
 
 async function readError(response: Response): Promise<string> {

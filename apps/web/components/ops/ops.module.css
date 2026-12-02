@@ -1,15 +1,17 @@
 .page {
-  max-width: 44rem;
+  max-width: 72rem;
 }
 
 .switch {
   display: flex;
+  flex-wrap: wrap;
   gap: 0.5rem;
   margin: 1rem 0;
 }
 
 .switchButton {
   font: inherit;
+  min-height: 2.75rem;
   padding: 0.45rem 1rem;
   border: 1px solid #1a1a1a;
   background: #ffffff;
@@ -80,6 +82,8 @@
 
 .select {
   font: inherit;
+  width: 100%;
+  min-height: 2.75rem;
   padding: 0.35rem 0.5rem;
   border: 1px solid #1a1a1a;
   background: #ffffff;
@@ -137,6 +141,7 @@
 
 .button {
   font: inherit;
+  min-height: 2.75rem;
   padding: 0.4rem 0.75rem;
   border: 1px solid #1a1a1a;
   background: #ffffff;
@@ -175,4 +180,119 @@
   flex-wrap: wrap;
   gap: 0.35rem 0.8rem;
   font-weight: 600;
+}
+
+.cardChanged {
+  border-color: #1a1a1a;
+  border-left-width: 4px;
+}
+
+.guide {
+  margin: 0.6rem 0 0;
+}
+
+.groupTitle {
+  margin: 1rem 0 0.25rem;
+  font-size: 1rem;
+  font-weight: 600;
+}
+
+.details {
+  margin-top: 0.6rem;
+}
+
+.details summary,
+.tuck summary {
+  cursor: pointer;
+}
+
+.tuck {
+  margin-top: 1.5rem;
+}
+
+.weekDriver {
+  margin: 0.5rem 0;
+}
+
+.driverHead,
+.driverHeadOpen {
+  width: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem 0.8rem;
+  justify-content: space-between;
+  text-align: left;
+  font: inherit;
+  min-height: 2.75rem;
+  padding: 0.55rem 0.7rem;
+  border: 1px solid #1a1a1a;
+  cursor: pointer;
+}
+
+.driverHead {
+  background: #ffffff;
+  color: #1a1a1a;
+}
+
+.driverHeadOpen {
+  background: #1a1a1a;
+  color: #ffffff;
+}
+
+.editor {
+  border: 1px solid #cccccc;
+  border-top: 0;
+  padding: 0.7rem;
+}
+
+.days {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.day,
+.dayToday {
+  border: 1px solid #cccccc;
+  padding: 0.55rem;
+}
+
+.dayToday {
+  border-color: #1a1a1a;
+}
+
+.dayName {
+  display: block;
+  font-weight: 600;
+  margin-bottom: 0.35rem;
+}
+
+.timeLabel {
+  display: block;
+  margin-top: 0.45rem;
+  font-size: 0.92rem;
+}
+
+.time {
+  font: inherit;
+  display: block;
+  width: 100%;
+  min-height: 2.75rem;
+  margin-top: 0.2rem;
+  padding: 0.35rem 0.5rem;
+  border: 1px solid #1a1a1a;
+  background: #ffffff;
+  color: #1a1a1a;
+}
+
+.saveRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 0.75rem;
+}
+
+@media (min-width: 900px) {
+  .days {
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+  }
 }

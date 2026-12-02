@@ -1,3 +1,4 @@
+import { describeDay, hoursOnDay, type ScheduleView } from "@/lib/schedule";
 import {
   DRIVER_NAMES,
   type AvailableDriver,
@@ -127,4 +128,103 @@ export function visibleHold(
 
 export function activeOrderLabel(count: number): string {
   return count === 1 ? "1 active order" : `${count} active orders`;
+}
+
+export const STATUS_GROUP_ORDER: OrderStatus[] = [
+  "received",
+  "waiting",
+  "dispatch_failed",
+  "assigned",
+  "accepted",
+  "picked_up",
+  "delivered",
+];
+
+export function groupTitle(status: OrderStatus): string {
+  switch (status) {
+    case "received":
+      return "Received. Waiting on Fredi";
+    case "waiting":
+      return "Waiting. Needs a retry";
+    case "dispatch_failed":
+      return "Dispatch failed. Needs a retry";
+    case "assigned":
+      return "Assigned. Driver accepts";
+    case "accepted":
+      return "Accepted. Driver picks up";
+    case "picked_up":
+      return "Picked up. Driver delivers";
+    case "delivered":
+      return "Delivered";
+  }
+}
+
+export function ordersForStatus(orders: Order[], status: OrderStatus): Order[] {
+  return orders
+    .filter((order) => order.status === status)
+    .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+}
+
+export function needsPerson(order: Order): boolean {
+  return (
+    order.status === "waiting" ||
+    order.status === "dispatch_failed" ||
+    order.status === "assigned" ||
+    order.status === "accepted" ||
+    order.status === "picked_up"
+  );
+}
+
+export function retryCount(orders: Order[]): number {
+  return orders.filter((order) => order.status === "waiting" || order.status === "dispatch_failed").length;
+}
+
+export function deliveryStepCount(orders: Order[]): number {
+  return orders.filter(
+    (order) => order.status === "assigned" || order.status === "accepted" || order.status === "picked_up",
+  ).length;
+}
+
+export function driverStepCount(orders: Order[], driverId: DriverName): number {
+  return orders.filter(
+    (order) =>
+      order.driverId === driverId &&
+      (order.status === "assigned" || order.status === "accepted" || order.status === "picked_up"),
+  ).length;
+}
+
+export function guidance(order: Order, view: "company" | "driver"): string {
+  const driver = order.driverId ?? "The driver";
+  switch (order.status) {
+    case "received":
+      return "Fredi assigns the driver. You do not pick one.";
+    case "waiting":
+      return "No driver was available. Retry asks Fredi to assign again.";
+    case "dispatch_failed":
+      return "Fredi never received the wake. Retry sends it again.";
+    case "assigned":
+      return view === "driver"
+        ? "Accept this order. It stays Assigned until Fredi confirms."
+        : `${driver} accepts this from the Driver view. Reassign asks Fredi for someone else.`;
+    case "accepted":
+      return view === "driver"
+        ? "Mark it picked up when you have the order. It stays Accepted until Fredi confirms."
+        : `${driver} picks this up from the Driver view.`;
+    case "picked_up":
+      return view === "driver"
+        ? "Mark it delivered at the door. It stays Picked up until Fredi confirms."
+        : `${driver} delivers this from the Driver view.`;
+    case "delivered":
+      return "Delivered. Fredi already confirmed this.";
+  }
+}
+
+export function driverClockLine(name: DriverName, available: boolean, schedule: ScheduleView | null): string {
+  const fredi = available ? "available" : "unavailable";
+  if (!schedule) return `${name} is ${fredi}.`;
+  const row = schedule.drivers.find((driver) => driver.driverId === name);
+  if (!row?.fromSchedule) {
+    return `${name} is ${fredi}. Weekly hours are not saved yet.`;
+  }
+  return `${name} is ${fredi}. Today: ${describeDay(hoursOnDay(row.shifts, schedule.today))}.`;
 }

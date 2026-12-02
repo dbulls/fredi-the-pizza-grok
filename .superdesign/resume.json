@@ -1,0 +1,50 @@
+{
+  "schemaVersion": 1,
+  "targets": {
+    "/ops": {
+      "targetKind": "existing-ui",
+      "projectId": "fb33a5e4-6037-4bed-828c-2ad26f032f10",
+      "baselineDraftId": "78e2bf46-8181-4ec1-a586-fa557a62b495",
+      "activeDraftId": "78e2bf46-8181-4ec1-a586-fa557a62b495",
+      "designSystemPath": ".superdesign/design-system.md",
+      "contextFiles": [
+        ".superdesign/design-system.md",
+        "apps/web/app/globals.css",
+        "apps/web/components/ops/ops.module.css",
+        "apps/web/components/ops/OpsScreen.tsx",
+        "apps/web/components/ops/DriverPanel.tsx",
+        "apps/web/components/ops/CompanyPanel.tsx",
+        "apps/web/components/ops/WeekSchedule.tsx",
+        "apps/web/components/ops/OrderCard.tsx",
+        "apps/web/components/ops/OrderGroups.tsx",
+        "apps/web/components/ops/EventLog.tsx"
+      ],
+      "fingerprints": {
+        ".superdesign/design-system.md": "05bea1c583b287990c45621077fca371f247fa7ef4b05e668bda27030b3321f3",
+        "apps/web/app/globals.css": "7e153ebb8d4247a8dfe91ad1030967a74a64456a0e9d9cf70548e0826a7c3fbe",
+        "apps/web/components/ops/ops.module.css": "39423c31f1055037b0a28292c079d75793ffa3c55017077de26594739f17c963",
+        "apps/web/components/ops/OpsScreen.tsx": "a5688989580065e95a92615f3be9dc5013a5e05e3e166ff2e9fa6e7ab1cc0b51",
+        "apps/web/components/ops/DriverPanel.tsx": "faa72437d2403f1e868a3d93258ed9d57d01553115fdfd751648c1f682794ec9",
+        "apps/web/components/ops/CompanyPanel.tsx": "30c90da46f58b0df15f57d88e3e134bf02c1594a538f292b0294469f1755b1a5",
+        "apps/web/components/ops/WeekSchedule.tsx": "9af6b79585b7ca2ebe7c6076d16ebdcd26d70e92dd9aaa8f58d88ad30055d2a3",
+        "apps/web/components/ops/OrderCard.tsx": "95cd32c9ce97c408eb558f5e0436b5add907afbec6b6a1662c84dc132f204020",
+        "apps/web/components/ops/OrderGroups.tsx": "3f9b632be00f4ba40d827b005f72b1213c5405b5f73e344418a51d9018bdfae9",
+        "apps/web/components/ops/EventLog.tsx": "156e56132e376d443164110d87e577ec375def2195ea6ec71a592d04c1242ea5"
+      },
+      "drafts": {
+        "78e2bf46-8181-4ec1-a586-fa557a62b495": {
+          "title": "Ops — Driver Default State",
+          "visualDirection": "existing black and white shop, driver mode",
+          "currentVersion": 1
+        },
+        "0f2a9bc8-ea1e-4c2d-9f90-36d0959c9bc0": {
+          "title": "Ops — Company Mode",
+          "visualDirection": "existing black and white shop, company mode",
+          "parentDraftId": "78e2bf46-8181-4ec1-a586-fa557a62b495",
+          "currentVersion": 1
+        }
+      },
+      "updatedAt": "2026-12-02T20:21:17Z"
+    }
+  }
+}

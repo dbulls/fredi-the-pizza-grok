@@ -8,6 +8,14 @@ import { randomUUID } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import {
+  isOnShift,
+  minutesOfDate,
+  parseScheduleSave,
+  weekdayOf,
+  type SavedWeek,
+  type ScheduleView,
+} from "./schedule";
+import {
   DRIVER_NAMES,
   type AvailableDriver,
   type CallbackPayload,
@@ -45,6 +53,7 @@ type StoreData = {
   drivers: Driver[];
   orders: Order[];
   events: EventLogEntry[];
+  schedules: SavedWeek[];
 };
 
 export type PendingWake =
@@ -105,7 +114,7 @@ function load(): StoreData {
     if (!isStoreData(parsed)) {
       throw new Error("data/store.json is not a shop store.");
     }
-    memory = parsed;
+    memory = normalize(parsed);
     return memory;
   }
   memory = seed();
@@ -115,12 +124,34 @@ function load(): StoreData {
 
 function isStoreData(value: unknown): value is StoreData {
   if (!isRecord(value)) return false;
-  return (
-    Array.isArray(value.menu) &&
-    Array.isArray(value.drivers) &&
-    Array.isArray(value.orders) &&
-    Array.isArray(value.events)
-  );
+  if (
+    !Array.isArray(value.menu) ||
+    !Array.isArray(value.drivers) ||
+    !Array.isArray(value.orders) ||
+    !Array.isArray(value.events)
+  ) {
+    return false;
+  }
+  return value.schedules === undefined || Array.isArray(value.schedules);
+}
+
+function normalize(data: StoreData): StoreData {
+  data.schedules = sanitizeSchedules(data.schedules);
+  return data;
+}
+
+function sanitizeSchedules(value: unknown): SavedWeek[] {
+  if (!Array.isArray(value)) return [];
+  const byDriver = new Map<DriverName, SavedWeek>();
+  for (const entry of value) {
+    const parsed = parseScheduleSave(entry);
+    if (!parsed.ok) continue;
+    byDriver.set(parsed.driverId, { driverId: parsed.driverId, shifts: parsed.shifts });
+  }
+  return DRIVER_NAMES.flatMap((name) => {
+    const week = byDriver.get(name);
+    return week ? [week] : [];
+  });
 }
 
 function save(data: StoreData): void {
@@ -134,6 +165,7 @@ function seed(): StoreData {
     drivers: seedDrivers(),
     orders: [],
     events: [],
+    schedules: [],
   };
 }
 
@@ -210,21 +242,33 @@ function countActive(driverId: DriverName, orders: Order[]): number {
   ).length;
 }
 
-function toAvailableDriver(driver: Driver, orders: Order[]): AvailableDriver {
+function effectiveAvailable(driver: Driver, schedules: SavedWeek[], now: Date): boolean {
+  const week = schedules.find((item) => item.driverId === driver.id);
+  if (!week) return driver.available;
+  return isOnShift(week.shifts, now);
+}
+
+function toAvailableDriver(
+  driver: Driver,
+  orders: Order[],
+  schedules: SavedWeek[],
+  now: Date,
+): AvailableDriver {
   const activeOrderCount = countActive(driver.id, orders);
+  const available = effectiveAvailable(driver, schedules, now);
   switch (driver.id) {
     case "Dez":
-      return { id: "Dez", name: "Dez", available: driver.available, activeOrderCount };
+      return { id: "Dez", name: "Dez", available, activeOrderCount };
     case "Devin":
-      return { id: "Devin", name: "Devin", available: driver.available, activeOrderCount };
+      return { id: "Devin", name: "Devin", available, activeOrderCount };
     case "Payne":
-      return { id: "Payne", name: "Payne", available: driver.available, activeOrderCount };
+      return { id: "Payne", name: "Payne", available, activeOrderCount };
     case "Rod":
-      return { id: "Rod", name: "Rod", available: driver.available, activeOrderCount };
+      return { id: "Rod", name: "Rod", available, activeOrderCount };
     case "Jalen":
-      return { id: "Jalen", name: "Jalen", available: driver.available, activeOrderCount };
+      return { id: "Jalen", name: "Jalen", available, activeOrderCount };
     case "Lateef":
-      return { id: "Lateef", name: "Lateef", available: driver.available, activeOrderCount };
+      return { id: "Lateef", name: "Lateef", available, activeOrderCount };
   }
 }
 
@@ -242,10 +286,11 @@ function toWakeOrder(order: Order): WakeOrder {
 
 export function getSnapshot(): ShopSnapshot {
   const data = load();
+  const now = new Date();
   return {
     menu: data.menu,
     orders: data.orders,
-    drivers: data.drivers.map((driver) => toAvailableDriver(driver, data.orders)),
+    drivers: data.drivers.map((driver) => toAvailableDriver(driver, data.orders, data.schedules, now)),
     events: data.events,
   };
 }
@@ -264,7 +309,9 @@ export function getWakeContext(orderId: string): {
   if (!order) return null;
   return {
     order: structuredClone(toWakeOrder(order)),
-    availableDrivers: data.drivers.map((driver) => toAvailableDriver(driver, data.orders)),
+    availableDrivers: data.drivers.map((driver) =>
+      toAvailableDriver(driver, data.orders, data.schedules, new Date()),
+    ),
     status: order.status,
   };
 }
@@ -406,7 +453,50 @@ export function setDriverAvailability(
   if (!driver) return { ok: false, error: "Unknown driver." };
   driver.available = body.available;
   save(data);
-  return { ok: true, driver: toAvailableDriver(driver, data.orders) };
+  return { ok: true, driver: toAvailableDriver(driver, data.orders, data.schedules, new Date()) };
+}
+
+/** Replaces one driver's week. Does not wake Fredi. Saved hours win over the stored flag. */
+export function setDriverSchedule(
+  body: unknown,
+): { ok: true; view: ScheduleView } | { ok: false; error: string } {
+  const parsed = parseScheduleSave(body);
+  if (!parsed.ok) return parsed;
+
+  const data = load();
+  const driver = data.drivers.find((item) => item.id === parsed.driverId);
+  if (!driver) return { ok: false, error: "Unknown driver." };
+
+  const now = new Date();
+  data.schedules = [
+    ...data.schedules.filter((week) => week.driverId !== parsed.driverId),
+    { driverId: parsed.driverId, shifts: parsed.shifts },
+  ];
+  driver.available = isOnShift(parsed.shifts, now);
+  save(data);
+  return { ok: true, view: scheduleView(data, now) };
+}
+
+export function getScheduleView(): ScheduleView {
+  const data = load();
+  return scheduleView(data, new Date());
+}
+
+function scheduleView(data: StoreData, now: Date): ScheduleView {
+  return {
+    timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+    now: now.toISOString(),
+    today: weekdayOf(now),
+    minutes: minutesOfDate(now),
+    drivers: DRIVER_NAMES.map((driverId) => {
+      const saved = data.schedules.find((week) => week.driverId === driverId);
+      return {
+        driverId,
+        fromSchedule: Boolean(saved),
+        shifts: saved ? saved.shifts.map((shift) => ({ ...shift })) : [],
+      };
+    }),
+  };
 }
 
 export function retryRequest(
