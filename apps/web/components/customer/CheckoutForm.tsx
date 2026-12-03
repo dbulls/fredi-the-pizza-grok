@@ -39,7 +39,8 @@ export function CheckoutForm({
     <section className={styles.section}>
       <h2 className={styles.heading}>Checkout</h2>
       <p className={styles.muted}>
-        Delivery within 15 miles of 1225 Geddes Ave, or pick up at the shop.
+        Delivery within 15 miles of 1225 Geddes Ave, or pick up at the shop. Delivery needs a
+        verifiable street address (number, street, city, ZIP).
       </p>
       <form onSubmit={onSubmit}>
         <fieldset className={styles.fieldset}>
@@ -86,7 +87,8 @@ export function CheckoutForm({
               autoComplete="street-address"
               value={address}
               required
-              placeholder="Street, city, ZIP"
+              minLength={12}
+              placeholder="500 S State St, Ann Arbor, MI 48109"
               onChange={(event) => onAddress(event.target.value)}
             />
           </label>

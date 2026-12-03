@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect, useId, useState } from "react";
 import type { Order } from "@/lib/types";
 import { DeliveryMap } from "./DeliveryMap";
 import {
@@ -18,6 +19,8 @@ const FALLBACK_STORE = {
   lat: 42.2780232,
   lng: -83.7339545,
 };
+
+const COLLAPSE_STORAGE_KEY = "fredi-tracker-collapsed";
 
 export type TrackingFields = {
   cookEtaMinutes?: number;
@@ -49,10 +52,41 @@ export function OrderTracker({ order, fallbackDetail, sticky = false }: OrderTra
     (typeof order.customerLat === "number" && typeof order.customerLng === "number"
       ? { lat: order.customerLat, lng: order.customerLng }
       : null);
-  // Show the map as soon as an order is tracked — not only after picked_up.
   const showMap = order.status !== "dispatch_failed";
-  const mapTitle =
-    fulfillment === "pickup" ? "Pickup map — shop location" : "Delivery map — shop and your address";
+  const panelId = useId();
+  const [open, setOpen] = useState(true);
+
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem(COLLAPSE_STORAGE_KEY);
+      if (raw === "1") setOpen(false);
+      if (raw === "0") setOpen(true);
+    } catch {
+      // Default open.
+    }
+  }, []);
+
+  // Newly placed / newly loaded order should open the tracker once.
+  useEffect(() => {
+    setOpen(true);
+    try {
+      localStorage.setItem(COLLAPSE_STORAGE_KEY, "0");
+    } catch {
+      // Ignore.
+    }
+  }, [order.id]);
+
+  function toggle() {
+    setOpen((currentOpen) => {
+      const next = !currentOpen;
+      try {
+        localStorage.setItem(COLLAPSE_STORAGE_KEY, next ? "0" : "1");
+      } catch {
+        // Ignore.
+      }
+      return next;
+    });
+  }
 
   return (
     <section
@@ -62,6 +96,7 @@ export function OrderTracker({ order, fallbackDetail, sticky = false }: OrderTra
       data-order-number={order.orderNumber}
       data-status={order.status}
       data-map={showMap ? "1" : "0"}
+      data-collapsed={open ? "0" : "1"}
     >
       <div className={styles.trackerHead}>
         <div>
@@ -72,72 +107,97 @@ export function OrderTracker({ order, fallbackDetail, sticky = false }: OrderTra
             {fulfillment === "pickup" ? "Pickup" : "Delivery"}
           </p>
         </div>
-        <p className={styles.etaBadge}>{order.etaLabel ?? caption}</p>
+        <div className={styles.trackerHeadActions}>
+          <p className={styles.etaBadge}>{order.etaLabel ?? caption}</p>
+          <button
+            type="button"
+            className={styles.button}
+            aria-expanded={open}
+            aria-controls={panelId}
+            onClick={toggle}
+          >
+            {open ? "Collapse" : "Expand"}
+          </button>
+        </div>
       </div>
-      <p>{itemSummary(order)}</p>
-      <p>{fulfillment === "pickup" ? "Pickup at the shop" : order.address}</p>
-      {order.notes ? <p>Notes: {order.notes}</p> : null}
-      <p className={styles.total}>{formatDollars(orderTotal(order))}</p>
-      <p className={styles.statusLine}>{caption}</p>
-      {typeof order.cookEtaMinutes === "number" &&
-      order.cookEtaMinutes > 0 &&
-      order.status !== "picked_up" &&
-      order.status !== "delivered" ? (
-        <p className={styles.muted}>Cook ETA about {order.cookEtaMinutes} minutes (queue-aware).</p>
-      ) : null}
-      {fulfillment === "delivery" &&
-      typeof order.travelEtaMinutes === "number" &&
-      order.status === "picked_up" ? (
+
+      {!open ? (
         <p className={styles.muted}>
-          {order.travelEtaMinutes <= 0
-            ? "Driver is at your address."
-            : `Travel ETA about ${order.travelEtaMinutes} minutes.`}
+          {caption}
+          {typeof order.cookEtaMinutes === "number" && order.cookEtaMinutes > 0
+            ? ` · Cook ETA ~${order.cookEtaMinutes} min`
+            : ""}
         </p>
-      ) : null}
-      {failed && detail ? (
-        <p className={styles.failed} role="alert">
-          {detail}
-        </p>
-      ) : null}
-      {order.driverId ? <p>Driver: {order.driverId}</p> : null}
-      <div
-        className={styles.track}
-        role="progressbar"
-        aria-valuemin={0}
-        aria-valuemax={steps.length}
-        aria-valuenow={current}
-        aria-valuetext={`${caption} Step ${current} of ${steps.length}.`}
-      >
-        <div
-          className={failed ? `${styles.fill} ${styles.fillFailed}` : styles.fill}
-          style={{ width: `${percent}%` }}
-        />
-      </div>
-      <ol className={styles.trackerSteps} aria-hidden="true">
-        {steps.map((step) => {
-          const className = [
-            styles.trackerStep,
-            step.state === "done" ? styles.trackerDone : "",
-            step.state === "current" ? styles.trackerCurrent : "",
-            step.state === "upcoming" ? styles.trackerUpcoming : "",
-          ]
-            .filter(Boolean)
-            .join(" ");
-          return (
-            <li key={step.key} className={className}>
-              {step.label}
-            </li>
-          );
-        })}
-      </ol>
-      {showMap ? (
-        <DeliveryMap
-          title={mapTitle}
-          store={{ lat: store.lat, lng: store.lng }}
-          customer={fulfillment === "delivery" ? customer : null}
-          driver={order.driverLocation ?? null}
-        />
-      ) : null}
+      ) : (
+        <div id={panelId} className={styles.trackerBody}>
+          <p>{itemSummary(order)}</p>
+          <p>{fulfillment === "pickup" ? "Pickup at the shop" : order.address}</p>
+          {order.notes ? <p>Notes: {order.notes}</p> : null}
+          <p className={styles.total}>{formatDollars(orderTotal(order))}</p>
+          <p className={styles.statusLine}>{caption}</p>
+          {typeof order.cookEtaMinutes === "number" &&
+          order.cookEtaMinutes > 0 &&
+          order.status !== "picked_up" &&
+          order.status !== "delivered" ? (
+            <p className={styles.muted}>Cook ETA about {order.cookEtaMinutes} minutes (queue-aware).</p>
+          ) : null}
+          {fulfillment === "delivery" &&
+          typeof order.travelEtaMinutes === "number" &&
+          order.status === "picked_up" ? (
+            <p className={styles.muted}>
+              {order.travelEtaMinutes <= 0
+                ? "Driver is at your address."
+                : `Travel ETA about ${order.travelEtaMinutes} minutes.`}
+            </p>
+          ) : null}
+          {failed && detail ? (
+            <p className={styles.failed} role="alert">
+              {detail}
+            </p>
+          ) : null}
+          {order.driverId ? <p>Driver: {order.driverId}</p> : null}
+          <div
+            className={styles.track}
+            role="progressbar"
+            aria-valuemin={0}
+            aria-valuemax={steps.length}
+            aria-valuenow={current}
+            aria-valuetext={`${caption} Step ${current} of ${steps.length}.`}
+          >
+            <div
+              className={failed ? `${styles.fill} ${styles.fillFailed}` : styles.fill}
+              style={{ width: `${percent}%` }}
+            />
+          </div>
+          <ol className={styles.trackerSteps} aria-hidden="true">
+            {steps.map((step) => {
+              const className = [
+                styles.trackerStep,
+                step.state === "done" ? styles.trackerDone : "",
+                step.state === "current" ? styles.trackerCurrent : "",
+                step.state === "upcoming" ? styles.trackerUpcoming : "",
+              ]
+                .filter(Boolean)
+                .join(" ");
+              return (
+                <li key={step.key} className={className}>
+                  {step.label}
+                </li>
+              );
+            })}
+          </ol>
+          {showMap ? (
+            <div className={styles.trackerMap}>
+              <DeliveryMap
+                title={fulfillment === "pickup" ? "Shop" : "Map"}
+                store={{ lat: store.lat, lng: store.lng }}
+                customer={fulfillment === "delivery" ? customer : null}
+                driver={order.driverLocation ?? null}
+              />
+            </div>
+          ) : null}
+        </div>
+      )}
     </section>
   );
 }

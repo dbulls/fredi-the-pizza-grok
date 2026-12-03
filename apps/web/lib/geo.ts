@@ -18,11 +18,27 @@ export const DRIVE_MPH = 22;
 
 export type LatLng = { lat: number; lng: number };
 
-type CacheEntry = { point: LatLng | null; at: number };
+type CacheEntry = { point: LatLng | null; at: number; precise: boolean };
 
 const geocodeCache = new Map<string, CacheEntry>();
 const CACHE_TTL_MS = 24 * 60 * 60 * 1000;
 let lastNominatimAt = 0;
+
+const VAGUE_PLACE_TYPES = new Set([
+  "city",
+  "town",
+  "village",
+  "hamlet",
+  "suburb",
+  "neighbourhood",
+  "neighborhood",
+  "county",
+  "state",
+  "municipality",
+  "postcode",
+  "country",
+  "continent",
+]);
 
 export function haversineMiles(a: LatLng, b: LatLng): number {
   const toRad = (deg: number) => (deg * Math.PI) / 180;
@@ -56,16 +72,95 @@ export function normalizeAddress(address: string): string {
 }
 
 /**
- * Geocode an address with Nominatim. Returns null when the lookup fails so
- * callers can degrade gracefully.
+ * Cheap local checks before calling Nominatim. Rejects obviously vague text.
  */
-export async function geocodeAddress(address: string): Promise<LatLng | null> {
+export function looksLikeStreetAddress(address: string): { ok: true } | { ok: false; error: string } {
+  const trimmed = address.trim().replace(/\s+/g, " ");
+  if (trimmed.length < 12) {
+    return {
+      ok: false,
+      error: "Enter a full street address with city and ZIP (for example 500 S State St, Ann Arbor, MI 48109).",
+    };
+  }
+  if (!/\d/.test(trimmed)) {
+    return {
+      ok: false,
+      error: "Delivery address needs a street number (for example 500 S State St, Ann Arbor, MI 48109).",
+    };
+  }
+  // Require some locality signal: ZIP, or city/state punctuation.
+  const hasZip = /\b\d{5}(?:-\d{4})?\b/.test(trimmed);
+  const hasCityState = /[a-z].*,\s*[a-z]{2,}/i.test(trimmed);
+  if (!hasZip && !hasCityState) {
+    return {
+      ok: false,
+      error: "Include the city and state or ZIP so we can find a real delivery address.",
+    };
+  }
+  // Reject city-only style strings that still contain a digit somehow.
+  if (/^(ann arbor|detroit|ypsilanti|saline|dexter)\b/i.test(trimmed) && !/^\d/.test(trimmed)) {
+    return {
+      ok: false,
+      error: "That looks like a city, not a street address. Add the street number and street name.",
+    };
+  }
+  return { ok: true };
+}
+
+function isPreciseGeocode(row: Record<string, unknown>): boolean {
+  const cls = typeof row.class === "string" ? row.class : "";
+  const typ = typeof row.type === "string" ? row.type : "";
+  const display = typeof row.display_name === "string" ? row.display_name : "";
+  const address = isRecord(row.address) ? row.address : null;
+
+  if (cls === "boundary" || (cls === "place" && VAGUE_PLACE_TYPES.has(typ))) {
+    return false;
+  }
+  if (VAGUE_PLACE_TYPES.has(typ) && cls === "place") {
+    return false;
+  }
+
+  if (address) {
+    const house = typeof address.house_number === "string" ? address.house_number : "";
+    const road =
+      typeof address.road === "string"
+        ? address.road
+        : typeof address.pedestrian === "string"
+          ? address.pedestrian
+          : typeof address.residential === "string"
+            ? address.residential
+            : "";
+    if (house && road) return true;
+    // Building / amenity without house_number still ok if display starts with digits.
+    if (!house && !road && (address.city || address.town || address.village)) {
+      return false;
+    }
+  }
+
+  if (/^\d/.test(display.trim())) return true;
+  if ((cls === "building" || cls === "amenity" || cls === "shop") && /\d/.test(display)) {
+    return true;
+  }
+  return false;
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+type GeocodeResult = { point: LatLng; precise: boolean; displayName: string } | null;
+
+/**
+ * Geocode an address with Nominatim. Returns null when the lookup fails.
+ */
+export async function geocodeAddress(address: string): Promise<GeocodeResult> {
   const key = normalizeAddress(address);
   if (!key) return null;
 
   const cached = geocodeCache.get(key);
   if (cached && Date.now() - cached.at < CACHE_TTL_MS) {
-    return cached.point;
+    if (!cached.point || !cached.precise) return null;
+    return { point: cached.point, precise: true, displayName: address.trim() };
   }
 
   const wait = Math.max(0, 1100 - (Date.now() - lastNominatimAt));
@@ -75,6 +170,7 @@ export async function geocodeAddress(address: string): Promise<LatLng | null> {
   const url = new URL("https://nominatim.openstreetmap.org/search");
   url.searchParams.set("format", "json");
   url.searchParams.set("limit", "1");
+  url.searchParams.set("addressdetails", "1");
   url.searchParams.set("q", address.trim());
 
   try {
@@ -87,28 +183,27 @@ export async function geocodeAddress(address: string): Promise<LatLng | null> {
       signal: AbortSignal.timeout(8000),
     });
     if (!response.ok) {
-      geocodeCache.set(key, { point: null, at: Date.now() });
+      geocodeCache.set(key, { point: null, precise: false, at: Date.now() });
       return null;
     }
     const payload: unknown = await response.json();
-    if (!Array.isArray(payload) || payload.length === 0) {
-      geocodeCache.set(key, { point: null, at: Date.now() });
+    if (!Array.isArray(payload) || payload.length === 0 || !isRecord(payload[0])) {
+      geocodeCache.set(key, { point: null, precise: false, at: Date.now() });
       return null;
     }
     const row = payload[0];
-    if (!row || typeof row !== "object") {
-      geocodeCache.set(key, { point: null, at: Date.now() });
-      return null;
-    }
-    const lat = Number((row as { lat?: unknown }).lat);
-    const lng = Number((row as { lon?: unknown }).lon);
+    const lat = Number(row.lat);
+    const lng = Number(row.lon);
     if (!Number.isFinite(lat) || !Number.isFinite(lng)) {
-      geocodeCache.set(key, { point: null, at: Date.now() });
+      geocodeCache.set(key, { point: null, precise: false, at: Date.now() });
       return null;
     }
+    const precise = isPreciseGeocode(row);
     const point = { lat, lng };
-    geocodeCache.set(key, { point, at: Date.now() });
-    return point;
+    geocodeCache.set(key, { point: precise ? point : null, precise, at: Date.now() });
+    if (!precise) return null;
+    const displayName = typeof row.display_name === "string" ? row.display_name : address.trim();
+    return { point, precise: true, displayName };
   } catch {
     return null;
   }
@@ -120,23 +215,25 @@ export async function validateDeliveryAddress(
   | { ok: true; point: LatLng; miles: number }
   | { ok: false; error: string }
 > {
-  const trimmed = address.trim();
-  if (!trimmed) return { ok: false, error: "Delivery address is required." };
-  const point = await geocodeAddress(trimmed);
-  if (!point) {
+  const shape = looksLikeStreetAddress(address);
+  if (!shape.ok) return shape;
+
+  const found = await geocodeAddress(address);
+  if (!found) {
     return {
       ok: false,
-      error: "Could not find that address. Try a fuller street address with city and ZIP.",
+      error:
+        "Could not verify that as a real street address. Use a full address with street number, street, city, and ZIP.",
     };
   }
-  const miles = haversineMiles(STORE_LOCATION, point);
+  const miles = haversineMiles(STORE_LOCATION, found.point);
   if (miles > MAX_DELIVERY_MILES) {
     return {
       ok: false,
       error: `That address is about ${miles.toFixed(1)} miles away. Delivery is limited to ${MAX_DELIVERY_MILES} miles from the shop.`,
     };
   }
-  return { ok: true, point, miles };
+  return { ok: true, point: found.point, miles };
 }
 
 function sleep(ms: number): Promise<void> {

@@ -2,7 +2,8 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
-import type { Fulfillment, MenuItem, PlaceOrderRequest } from "@/lib/types";
+import { looksLikeStreetAddress } from "@/lib/geo";
+import type { Fulfillment, MenuItem, Order, PlaceOrderRequest } from "@/lib/types";
 import { CartPanel } from "./CartPanel";
 import { CheckoutForm } from "./CheckoutForm";
 import { MenuList } from "./MenuList";
@@ -18,7 +19,6 @@ import {
   type CartLine,
 } from "./model";
 import styles from "./customer.module.css";
-import type { Order } from "@/lib/types";
 
 const POLL_MS = 2000;
 const ACTIVE_ORDER_STORAGE_KEY = "fredi-customer-order";
@@ -187,6 +187,13 @@ export function CustomerScreen() {
       request.items.length === 0
     ) {
       return;
+    }
+    if (fulfillment === "delivery") {
+      const shape = looksLikeStreetAddress(request.address);
+      if (!shape.ok) {
+        setPlaceError(shape.error);
+        return;
+      }
     }
 
     setSubmitting(true);
