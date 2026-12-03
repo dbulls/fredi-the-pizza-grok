@@ -24,8 +24,6 @@ import styles from "./customer.module.css";
 
 const POLL_MS = 2000;
 const ACTIVE_ORDER_STORAGE_KEY = "fredi-customer-order";
-/** Drop the order tracker and its saved restore this long after delivered. */
-const DELIVERED_CLEAR_MS = 5 * 60 * 1000;
 
 type OrderAccess = { id: string; token: string; orderNumber?: string };
 type TrackedOrder = Order & TrackingFields;
@@ -149,19 +147,10 @@ export function CustomerScreen() {
     }
   }, [clearTrackedOrder]);
 
-  // After delivered, keep the tracker briefly, then clear it and localStorage.
+  // Delivered orders drop the tracker (map, ETA, progress) and the saved restore.
   useEffect(() => {
-    if (!placedOrder || placedOrder.status !== "delivered") return;
-    if (shouldClearDelivered(placedOrder)) {
-      clearTrackedOrder();
-      return;
-    }
-    const deliveredAt = Date.parse(placedOrder.updatedAt);
-    const remaining = Math.max(0, DELIVERED_CLEAR_MS - (Date.now() - deliveredAt));
-    const timer = window.setTimeout(() => {
-      clearTrackedOrder();
-    }, remaining);
-    return () => window.clearTimeout(timer);
+    if (!placedOrder || !shouldClearDelivered(placedOrder)) return;
+    clearTrackedOrder();
   }, [placedOrder, clearTrackedOrder]);
 
   useEffect(() => {
@@ -323,7 +312,7 @@ export function CustomerScreen() {
       }
       if (shouldClearDelivered(order)) {
         clearTrackedOrder();
-        setLookupError("That order was delivered more than 5 minutes ago.");
+        setLookupError("That order has been delivered.");
         return;
       }
       setPlacedOrder(order);
@@ -555,9 +544,6 @@ async function readJson(response: Response): Promise<unknown> {
   }
 }
 
-function shouldClearDelivered(order: Order, now = Date.now()): boolean {
-  if (order.status !== "delivered") return false;
-  const deliveredAt = Date.parse(order.updatedAt);
-  if (!Number.isFinite(deliveredAt)) return false;
-  return now - deliveredAt >= DELIVERED_CLEAR_MS;
+function shouldClearDelivered(order: Order): boolean {
+  return order.status === "delivered";
 }
