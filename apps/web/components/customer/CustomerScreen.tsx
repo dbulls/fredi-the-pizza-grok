@@ -48,6 +48,8 @@ export function CustomerScreen() {
   const [lookupError, setLookupError] = useState<string | null>(null);
   const [lookingUp, setLookingUp] = useState(false);
   const requestSeq = useRef(0);
+  const trackerDockRef = useRef<HTMLDivElement | null>(null);
+  const pendingTrackerScroll = useRef(false);
 
   const clearTrackedOrder = useCallback(() => {
     setAccess(null);
@@ -183,6 +185,19 @@ export function CustomerScreen() {
     return () => window.clearInterval(timer);
   }, [access, loadOrder]);
 
+  // After place/lookup, wait until the tracker is in the DOM, then scroll to it
+  // (not the hero at top:0).
+  useEffect(() => {
+    if (!pendingTrackerScroll.current) return;
+    if (!placedOrder && !access) return;
+    pendingTrackerScroll.current = false;
+    const node = trackerDockRef.current;
+    if (!node) return;
+    requestAnimationFrame(() => {
+      node.scrollIntoView({ behavior: "smooth", block: "start" });
+    });
+  }, [placedOrder, access]);
+
   function addToCart(item: MenuItem, sizeId: string, toppingIds: string[], quantity: number) {
     const line = buildCartLine(item, sizeId, toppingIds, quantity);
     if (!line) return;
@@ -273,7 +288,7 @@ export function CustomerScreen() {
       setCart([]);
       setNotes("");
       setCheckoutOpen(false);
-      window.scrollTo({ top: 0, behavior: "smooth" });
+      pendingTrackerScroll.current = true;
     } catch {
       setPlaceError("Could not place the order.");
     } finally {
@@ -316,7 +331,7 @@ export function CustomerScreen() {
       } catch {
         // Lookup still shows in this session.
       }
-      window.scrollTo({ top: 0, behavior: "smooth" });
+      pendingTrackerScroll.current = true;
     } catch {
       setLookupError("Could not look up that order.");
     } finally {
@@ -365,14 +380,14 @@ export function CustomerScreen() {
   return (
     <div className={activeOrder || access ? styles.shopWithTracker : undefined}>
       {activeOrder ? (
-        <div className={styles.trackerDock}>
+        <div ref={trackerDockRef} id="order-tracker" className={styles.trackerDock}>
           <OrderTracker
             order={activeOrder}
             fallbackDetail={fallbackDetails[activeOrder.id] ?? null}
           />
         </div>
       ) : access ? (
-        <div className={styles.trackerDock}>
+        <div ref={trackerDockRef} id="order-tracker" className={styles.trackerDock}>
           <section className={styles.trackerPanel} aria-live="polite">
             <h2 className={styles.heading}>Your order</h2>
             <p>Waiting for the order status.</p>
