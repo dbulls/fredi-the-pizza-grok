@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { wakeFredi } from "@/lib/fredi";
 import { requireOps } from "@/lib/ops-auth";
-import { getOrder, getSnapshot, placeOrder } from "@/lib/store";
+import { getSnapshot, placeOrder, readCustomerOrder } from "@/lib/store";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -30,9 +30,10 @@ export async function POST(request: Request) {
   }
 
   const wake = await wakeFredi({ orderId: placed.order.id, event: "order.placed" });
-  const order = (await getOrder(placed.order.id)) ?? placed.order;
+  const refreshed = await readCustomerOrder(placed.order.id, placed.accessToken);
+  const order = refreshed?.order ?? placed.order;
   return NextResponse.json(
-    { ...order, detail: wake.detail, accessToken: placed.accessToken },
+    { ...order, detail: wake.detail ?? refreshed?.detail ?? null, accessToken: placed.accessToken },
     { status: 201, headers: { "Cache-Control": "private, no-store" } },
   );
 }

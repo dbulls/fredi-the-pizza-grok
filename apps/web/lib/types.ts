@@ -80,6 +80,10 @@ export type OrderItem = {
   unitPrice: number;
 };
 
+export const FULFILLMENTS = ["delivery", "pickup"] as const;
+
+export type Fulfillment = (typeof FULFILLMENTS)[number];
+
 export type WakeOrder = {
   id: string;
   customer: string;
@@ -90,8 +94,15 @@ export type WakeOrder = {
   driverId: DriverName | null;
 };
 
-/** Stored order. Same fields Fredi sees, plus timestamps. */
+/** Stored order. Same fields Fredi sees, plus timestamps and tracking fields. */
 export type Order = WakeOrder & {
+  /** Short public code customers can search, e.g. F7K2M9. */
+  orderNumber: string;
+  fulfillment: Fulfillment;
+  customerLat: number | null;
+  customerLng: number | null;
+  /** Set when status becomes picked_up (delivery travel clock). */
+  pickedUpAt: string | null;
   createdAt: string;
   updatedAt: string;
 };
@@ -200,9 +211,11 @@ export type PlaceOrderItem = {
 /** Body of POST /api/orders. */
 export type PlaceOrderRequest = {
   customer: string;
+  /** Required for delivery. Ignored for pickup (store address is used). */
   address: string;
   notes: string;
   items: PlaceOrderItem[];
+  fulfillment: Fulfillment;
 };
 
 /**

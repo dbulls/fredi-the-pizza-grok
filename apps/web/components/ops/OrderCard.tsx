@@ -26,7 +26,11 @@ export function OrderCard({
         <span className={styles.status}>{statusLabel(order.status)}</span>
       </div>
       {changed ? <p className={styles.meta}>Updated</p> : null}
-      <p>{order.address}</p>
+      <p className={styles.meta}>
+        {order.orderNumber ? `${order.orderNumber} · ` : ""}
+        {order.fulfillment === "pickup" ? "Pickup" : "Delivery"}
+      </p>
+      <p>{order.fulfillment === "pickup" ? "Pickup at shop" : order.address}</p>
       <p>Driver: {order.driverId ?? "Unassigned"}</p>
       {order.notes ? <p>Notes: {order.notes}</p> : null}
       <p className={styles.meta}>

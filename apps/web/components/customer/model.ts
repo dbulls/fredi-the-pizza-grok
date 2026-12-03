@@ -1,6 +1,7 @@
 import { resolveToppingId } from "@/lib/toppings";
 import type {
   EventLogEntry,
+  Fulfillment,
   MenuItem,
   Order,
   OrderStatus,
@@ -8,6 +9,7 @@ import type {
   PlaceOrderItem,
   ShopSnapshot,
 } from "@/lib/types";
+import type { TrackingFields } from "./OrderTracker";
 
 export type CartLine = {
   key: string;
@@ -203,19 +205,20 @@ export function ordersMatchRequest(order: Order, items: PlaceOrderItem[]): boole
 }
 
 export function progressCaption(order: Order): string {
+  const pickup = order.fulfillment === "pickup";
   switch (order.status) {
     case "received":
       return "We have your order.";
     case "waiting":
-      return "Waiting on a driver.";
+      return pickup ? "Kitchen is working on it." : "Waiting on a driver.";
     case "assigned":
-      return "Assigned to a driver.";
+      return pickup ? "Being prepared." : "Assigned to a driver.";
     case "accepted":
-      return "Your driver accepted it.";
+      return pickup ? "Almost ready for pickup." : "Your driver accepted it.";
     case "picked_up":
-      return "On the way.";
+      return pickup ? "Ready — come grab it." : "On the way.";
     case "delivered":
-      return "Delivered.";
+      return pickup ? "Picked up." : "Delivered.";
     case "dispatch_failed":
       return "Dispatch did not go through.";
     default:
@@ -276,6 +279,40 @@ function itemSignature(item: PlaceOrderItem): string {
   return `${item.menuItemId}|${item.sizeId}|${item.quantity}|${toppings}`;
 }
 
+export function readTrackingOrder(value: unknown): (Order & TrackingFields) | null {
+  const order = readPlacedOrder(value);
+  if (!order) return null;
+  if (!value || typeof value !== "object") return order;
+  const record = value as Record<string, unknown>;
+  const tracking: TrackingFields = {};
+  if (typeof record.cookEtaMinutes === "number") tracking.cookEtaMinutes = record.cookEtaMinutes;
+  if (typeof record.travelEtaMinutes === "number" || record.travelEtaMinutes === null) {
+    tracking.travelEtaMinutes = record.travelEtaMinutes as number | null;
+  }
+  if (typeof record.etaLabel === "string") tracking.etaLabel = record.etaLabel;
+  if (record.store && typeof record.store === "object") {
+    const store = record.store as { address?: unknown; lat?: unknown; lng?: unknown };
+    if (
+      typeof store.address === "string" &&
+      typeof store.lat === "number" &&
+      typeof store.lng === "number"
+    ) {
+      tracking.store = { address: store.address, lat: store.lat, lng: store.lng };
+    }
+  }
+  tracking.customerLocation = readPoint(record.customerLocation);
+  tracking.driverLocation = readPoint(record.driverLocation);
+  return { ...order, ...tracking };
+}
+
+function readPoint(value: unknown): { lat: number; lng: number } | null {
+  if (!value || typeof value !== "object") return null;
+  const point = value as { lat?: unknown; lng?: unknown };
+  if (typeof point.lat !== "number" || typeof point.lng !== "number") return null;
+  if (!Number.isFinite(point.lat) || !Number.isFinite(point.lng)) return null;
+  return { lat: point.lat, lng: point.lng };
+}
+
 function isOrder(value: unknown): value is Order {
   if (!value || typeof value !== "object") return false;
   const order = value as Partial<Order>;
@@ -289,6 +326,11 @@ function isOrder(value: unknown): value is Order {
     (order.driverId === null || typeof order.driverId === "string") &&
     Array.isArray(order.items)
   );
+}
+
+export function readFulfillment(value: unknown): Fulfillment {
+  if (value === "pickup") return "pickup";
+  return "delivery";
 }
 
 function isOrderStatus(status: string): status is OrderStatus {

@@ -2,27 +2,29 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
-import type { MenuItem, Order, PlaceOrderRequest } from "@/lib/types";
+import type { Fulfillment, MenuItem, PlaceOrderRequest } from "@/lib/types";
 import { CartPanel } from "./CartPanel";
 import { CheckoutForm } from "./CheckoutForm";
 import { MenuList } from "./MenuList";
-import { OrderTimeline } from "./OrderTimeline";
+import { OrderTracker, type TrackingFields } from "./OrderTracker";
 import {
   buildCartLine,
   readAccessToken,
   readErrorDetail,
   readOrderId,
-  readPlacedOrder,
   readStatusDetail,
+  readTrackingOrder,
   toPlaceOrderItems,
   type CartLine,
 } from "./model";
 import styles from "./customer.module.css";
+import type { Order } from "@/lib/types";
 
 const POLL_MS = 2000;
 const ACTIVE_ORDER_STORAGE_KEY = "fredi-customer-order";
 
-type OrderAccess = { id: string; token: string };
+type OrderAccess = { id: string; token: string; orderNumber?: string };
+type TrackedOrder = Order & TrackingFields;
 
 export function CustomerScreen() {
   const [menu, setMenu] = useState<MenuItem[] | null>(null);
@@ -31,12 +33,16 @@ export function CustomerScreen() {
   const [customer, setCustomer] = useState("");
   const [address, setAddress] = useState("");
   const [notes, setNotes] = useState("");
+  const [fulfillment, setFulfillment] = useState<Fulfillment>("delivery");
   const [checkoutOpen, setCheckoutOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [placeError, setPlaceError] = useState<string | null>(null);
   const [access, setAccess] = useState<OrderAccess | null>(null);
-  const [placedOrder, setPlacedOrder] = useState<Order | null>(null);
+  const [placedOrder, setPlacedOrder] = useState<TrackedOrder | null>(null);
   const [fallbackDetails, setFallbackDetails] = useState<Record<string, string>>({});
+  const [lookupNumber, setLookupNumber] = useState("");
+  const [lookupError, setLookupError] = useState<string | null>(null);
+  const [lookingUp, setLookingUp] = useState(false);
   const requestSeq = useRef(0);
 
   const loadMenu = useCallback(async () => {
@@ -66,9 +72,18 @@ export function CustomerScreen() {
       });
       const payload = await readJson(response);
       if (!response.ok) return;
-      const order = readPlacedOrder(payload);
+      const order = readTrackingOrder(payload);
       const detail = readStatusDetail(payload);
-      if (order) setPlacedOrder(order);
+      if (order) {
+        setPlacedOrder(order);
+        if (order.orderNumber) {
+          setAccess((existing) =>
+            existing && existing.id === current.id
+              ? { ...existing, orderNumber: order.orderNumber }
+              : existing,
+          );
+        }
+      }
       if (order && detail && order.status === "dispatch_failed") {
         setFallbackDetails((existing) => ({ ...existing, [order.id]: detail }));
       }
@@ -83,7 +98,26 @@ export function CustomerScreen() {
 
   useEffect(() => {
     const saved = readSavedAccess();
-    if (saved) setAccess((current) => current ?? saved);
+    if (saved?.kind === "token") {
+      setAccess((current) => current ?? saved.access);
+      return;
+    }
+    if (saved?.kind === "public") {
+      void (async () => {
+        try {
+          const response = await fetch(
+            `/api/orders/track?number=${encodeURIComponent(saved.orderNumber)}`,
+            { cache: "no-store" },
+          );
+          if (!response.ok) return;
+          const payload = await readJson(response);
+          const order = readTrackingOrder(payload);
+          if (order) setPlacedOrder(order);
+        } catch {
+          // Leave the menu visible if restore fails.
+        }
+      })();
+    }
   }, []);
 
   useEffect(() => {
@@ -93,7 +127,7 @@ export function CustomerScreen() {
   useEffect(() => {
     if (!access) return;
     try {
-      sessionStorage.setItem(ACTIVE_ORDER_STORAGE_KEY, JSON.stringify(access));
+      localStorage.setItem(ACTIVE_ORDER_STORAGE_KEY, JSON.stringify(access));
     } catch {
       // The timeline still follows an order placed in this view.
     }
@@ -141,14 +175,15 @@ export function CustomerScreen() {
     event.preventDefault();
     const request: PlaceOrderRequest = {
       customer: customer.trim(),
-      address: address.trim(),
+      address: fulfillment === "delivery" ? address.trim() : "",
       notes: notes.trim(),
       items: toPlaceOrderItems(cart),
+      fulfillment,
     };
     if (
       submitting ||
       request.customer.length === 0 ||
-      request.address.length === 0 ||
+      (fulfillment === "delivery" && request.address.length === 0) ||
       request.items.length === 0
     ) {
       return;
@@ -172,18 +207,25 @@ export function CustomerScreen() {
         return;
       }
 
-      const order = readPlacedOrder(payload);
+      const order = readTrackingOrder(payload);
       const id = readOrderId(payload);
       const token = readAccessToken(payload);
       const detail = readStatusDetail(payload);
       if (order) setPlacedOrder(order);
-      if (id && token) setAccess({ id, token });
+      if (id && token) {
+        setAccess({
+          id,
+          token,
+          orderNumber: order?.orderNumber,
+        });
+      }
       if (id && detail && (!order || order.status === "dispatch_failed")) {
         setFallbackDetails((current) => ({ ...current, [id]: detail }));
       }
       setCart([]);
       setNotes("");
       setCheckoutOpen(false);
+      window.scrollTo({ top: 0, behavior: "smooth" });
     } catch {
       setPlaceError("Could not place the order.");
     } finally {
@@ -191,17 +233,117 @@ export function CustomerScreen() {
     }
   }
 
-  const activeOrder = placedOrder && access && placedOrder.id === access.id ? placedOrder : null;
+  async function lookupOrder(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const number = lookupNumber.trim().toUpperCase();
+    if (!number) return;
+    setLookingUp(true);
+    setLookupError(null);
+    try {
+      const response = await fetch(`/api/orders/track?number=${encodeURIComponent(number)}`, {
+        cache: "no-store",
+      });
+      const payload = await readJson(response);
+      if (!response.ok) {
+        setLookupError(readErrorDetail(payload) ?? "Could not find that order.");
+        return;
+      }
+      const order = readTrackingOrder(payload);
+      if (!order) {
+        setLookupError("Could not read that order.");
+        return;
+      }
+      setPlacedOrder(order);
+      setAccess(null);
+      try {
+        localStorage.setItem(
+          ACTIVE_ORDER_STORAGE_KEY,
+          JSON.stringify({ id: order.id, token: "", orderNumber: order.orderNumber, public: true }),
+        );
+      } catch {
+        // Lookup still shows in this session.
+      }
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    } catch {
+      setLookupError("Could not look up that order.");
+    } finally {
+      setLookingUp(false);
+    }
+  }
+
+  // Poll public lookup by order number when we have no token (search restore).
+  useEffect(() => {
+    if (access) return;
+    if (!placedOrder?.orderNumber) return;
+    if (placedOrder.status === "delivered") return;
+    const number = placedOrder.orderNumber;
+    const timer = window.setInterval(() => {
+      void (async () => {
+        try {
+          const response = await fetch(`/api/orders/track?number=${encodeURIComponent(number)}`, {
+            cache: "no-store",
+          });
+          if (!response.ok) return;
+          const payload = await readJson(response);
+          const order = readTrackingOrder(payload);
+          if (order) setPlacedOrder(order);
+        } catch {
+          // Keep last known status.
+        }
+      })();
+    }, POLL_MS);
+    return () => window.clearInterval(timer);
+  }, [access, placedOrder?.orderNumber, placedOrder?.status]);
+
+  const activeOrder =
+    placedOrder && (!access || placedOrder.id === access.id) ? placedOrder : null;
 
   const canPlace =
     !submitting &&
     cart.length > 0 &&
     customer.trim().length > 0 &&
-    address.trim().length > 0;
+    (fulfillment === "pickup" || address.trim().length > 0);
 
   return (
     <div className={styles.layout}>
       <div className={styles.menuColumn}>
+        <section className={styles.lookupSection}>
+          <form className={styles.lookupForm} onSubmit={lookupOrder}>
+            <label className={styles.field}>
+              Find an order
+              <input
+                className={styles.input}
+                name="orderNumber"
+                value={lookupNumber}
+                placeholder="e.g. F7K2M9"
+                autoComplete="off"
+                onChange={(event) => setLookupNumber(event.target.value.toUpperCase())}
+              />
+            </label>
+            <button type="submit" className={styles.button} disabled={lookingUp || !lookupNumber.trim()}>
+              {lookingUp ? "Looking…" : "Look up"}
+            </button>
+          </form>
+          {lookupError ? (
+            <p className={styles.error} role="alert">
+              {lookupError}
+            </p>
+          ) : null}
+        </section>
+
+        {activeOrder ? (
+          <OrderTracker
+            order={activeOrder}
+            fallbackDetail={fallbackDetails[activeOrder.id] ?? null}
+            sticky
+          />
+        ) : access ? (
+          <section className={`${styles.section} ${styles.trackerSticky}`}>
+            <h2 className={styles.heading}>Your order</h2>
+            <p>Waiting for the order status.</p>
+          </section>
+        ) : null}
+
         <section className={styles.section}>
           <h2 className={styles.heading}>Menu</h2>
           <p className={styles.muted}>Choose an item to set the size and toppings.</p>
@@ -216,18 +358,6 @@ export function CustomerScreen() {
             <p>Loading the menu.</p>
           )}
         </section>
-        {activeOrder ? (
-          <OrderTimeline
-            order={activeOrder}
-            events={[]}
-            fallbackDetail={fallbackDetails[activeOrder.id] ?? null}
-          />
-        ) : access ? (
-          <section className={styles.section}>
-            <h2 className={styles.heading}>Order status</h2>
-            <p>Waiting for the order status.</p>
-          </section>
-        ) : null}
       </div>
       <aside className={styles.cartColumn}>
         <CartPanel
@@ -242,12 +372,14 @@ export function CustomerScreen() {
             customer={customer}
             address={address}
             notes={notes}
+            fulfillment={fulfillment}
             canPlace={canPlace}
             submitting={submitting}
             error={placeError}
             onCustomer={setCustomer}
             onAddress={setAddress}
             onNotes={setNotes}
+            onFulfillment={setFulfillment}
             onBack={() => setCheckoutOpen(false)}
             onSubmit={placeOrder}
           />
@@ -257,16 +389,49 @@ export function CustomerScreen() {
   );
 }
 
-function readSavedAccess(): OrderAccess | null {
+type SavedAccess =
+  | { kind: "token"; access: OrderAccess }
+  | { kind: "public"; orderNumber: string };
+
+function readSavedAccess(): SavedAccess | null {
   try {
-    const raw = sessionStorage.getItem(ACTIVE_ORDER_STORAGE_KEY);
-    if (!raw) return null;
+    const raw = localStorage.getItem(ACTIVE_ORDER_STORAGE_KEY);
+    if (!raw) {
+      const legacy = sessionStorage.getItem(ACTIVE_ORDER_STORAGE_KEY);
+      if (!legacy) return null;
+      localStorage.setItem(ACTIVE_ORDER_STORAGE_KEY, legacy);
+      sessionStorage.removeItem(ACTIVE_ORDER_STORAGE_KEY);
+      return parseAccess(legacy);
+    }
+    return parseAccess(raw);
+  } catch {
+    return null;
+  }
+}
+
+function parseAccess(raw: string): SavedAccess | null {
+  try {
     const parsed: unknown = JSON.parse(raw);
     if (!parsed || typeof parsed !== "object") return null;
-    const record = parsed as { id?: unknown; token?: unknown };
-    if (typeof record.id !== "string" || typeof record.token !== "string") return null;
-    if (!record.id || !record.token) return null;
-    return { id: record.id, token: record.token };
+    const record = parsed as { id?: unknown; token?: unknown; orderNumber?: unknown; public?: unknown };
+    if (record.public === true && typeof record.orderNumber === "string" && record.orderNumber) {
+      return { kind: "public", orderNumber: record.orderNumber };
+    }
+    if (typeof record.id !== "string" || !record.id) return null;
+    if (typeof record.token !== "string" || !record.token) {
+      if (typeof record.orderNumber === "string" && record.orderNumber) {
+        return { kind: "public", orderNumber: record.orderNumber };
+      }
+      return null;
+    }
+    return {
+      kind: "token",
+      access: {
+        id: record.id,
+        token: record.token,
+        orderNumber: typeof record.orderNumber === "string" ? record.orderNumber : undefined,
+      },
+    };
   } catch {
     return null;
   }

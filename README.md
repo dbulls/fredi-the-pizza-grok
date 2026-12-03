@@ -19,7 +19,7 @@ The app is a Next.js shop in `apps/web`.
 
 | Screen | Path | What it does |
 | --- | --- | --- |
-| Customer | `/` | Menu, cart, checkout, and the status of placed orders |
+| Customer | `/` | Menu, cart, checkout (delivery ≤15 mi or pickup), sticky order tracker with cook/travel ETA, map, and order-number lookup |
 | Ops | `/ops` | Driver availability, order actions, and the wake / callback log |
 
 Orders, drivers, the menu, and the event log live in memory and are written to `apps/web/data/store.json`. That file is created on first use and is not committed.

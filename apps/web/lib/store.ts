@@ -19,7 +19,9 @@ import {
   type SavedWeek,
   type ScheduleView,
 } from "./schedule";
+import { STORE_ADDRESS, STORE_LOCATION, validateDeliveryAddress } from "./geo";
 import { resolveToppingId } from "./toppings";
+import { buildCustomerTracking, type CustomerTracking } from "./tracking";
 import {
   DRIVER_NAMES,
   type AvailableDriver,
@@ -27,6 +29,7 @@ import {
   type Driver,
   type DriverName,
   type EventLogEntry,
+  type Fulfillment,
   type MenuItem,
   type MenuSize,
   type MenuTopping,
@@ -226,7 +229,55 @@ function isStoreData(value: unknown): value is StoreData {
 function normalize(data: StoreData): StoreData {
   data.schedules = sanitizeSchedules(data.schedules);
   data.orderKeys = sanitizeOrderKeys(data.orderKeys);
+  data.orders = data.orders.map((order) => normalizeOrder(order));
   return data;
+}
+
+function normalizeOrder(order: Order): Order {
+  const raw = order as Order & {
+    orderNumber?: unknown;
+    fulfillment?: unknown;
+    customerLat?: unknown;
+    customerLng?: unknown;
+    pickedUpAt?: unknown;
+  };
+  const fulfillment: Fulfillment = raw.fulfillment === "pickup" ? "pickup" : "delivery";
+  const orderNumber =
+    typeof raw.orderNumber === "string" && /^F[A-Z0-9]{5}$/.test(raw.orderNumber)
+      ? raw.orderNumber
+      : orderNumberFromId(order.id);
+  const customerLat =
+    typeof raw.customerLat === "number" && Number.isFinite(raw.customerLat) ? raw.customerLat : null;
+  const customerLng =
+    typeof raw.customerLng === "number" && Number.isFinite(raw.customerLng) ? raw.customerLng : null;
+  const pickedUpAt =
+    typeof raw.pickedUpAt === "string" && raw.pickedUpAt.length > 0
+      ? raw.pickedUpAt
+      : order.status === "picked_up" || order.status === "delivered"
+        ? order.updatedAt
+        : null;
+  return {
+    ...order,
+    orderNumber,
+    fulfillment,
+    customerLat,
+    customerLng,
+    pickedUpAt,
+  };
+}
+
+function orderNumberFromId(id: string): string {
+  const hex = id.replace(/-/g, "").toUpperCase().replace(/[^A-Z0-9]/g, "0");
+  return `F${(hex.slice(0, 5) || "00000").padEnd(5, "0")}`;
+}
+
+function nextOrderNumber(orders: Order[]): string {
+  for (let attempt = 0; attempt < 40; attempt += 1) {
+    const suffix = randomBytes(4).toString("hex").toUpperCase().replace(/[^A-Z0-9]/g, "A").slice(0, 5);
+    const candidate = `F${suffix.padEnd(5, "0")}`;
+    if (!orders.some((order) => order.orderNumber === candidate)) return candidate;
+  }
+  return orderNumberFromId(randomUUID());
 }
 
 function sanitizeOrderKeys(value: unknown): OrderKey[] {
@@ -505,14 +556,34 @@ export function getOrder(orderId: string): Promise<Order | null> {
 export function readCustomerOrder(
   orderId: string,
   token: string,
-): Promise<{ order: Order; detail: string | null } | null> {
+): Promise<{ order: CustomerTracking; detail: string | null } | null> {
   return withStore(() => {
     const data = load();
     const order = findOrder(orderId);
     const stored = data.orderKeys.find((key) => key.orderId === orderId)?.tokenHash ?? DUMMY_TOKEN_HASH;
     const match = tokenMatches(stored, token);
     if (!order || !match) return null;
-    return { order, detail: customerFailureDetail(data, order) };
+    return {
+      order: buildCustomerTracking(order, data.orders),
+      detail: customerFailureDetail(data, order),
+    };
+  });
+}
+
+/** Public lookup by short order number. No access token required. */
+export function readOrderByNumber(
+  orderNumber: string,
+): Promise<{ order: CustomerTracking; detail: string | null } | null> {
+  return withStore(() => {
+    const data = load();
+    const normalized = orderNumber.trim().toUpperCase();
+    if (!/^F[A-Z0-9]{5}$/.test(normalized)) return null;
+    const order = data.orders.find((item) => item.orderNumber === normalized) ?? null;
+    if (!order) return null;
+    return {
+      order: buildCustomerTracking(order, data.orders),
+      detail: customerFailureDetail(data, order),
+    };
   });
 }
 
@@ -535,13 +606,32 @@ export function getWakeContext(orderId: string): Promise<{
   });
 }
 
-export function placeOrder(
+export async function placeOrder(
   body: unknown,
-): Promise<{ ok: true; order: Order; accessToken: string } | { ok: false; error: string }> {
+): Promise<
+  | { ok: true; order: CustomerTracking; accessToken: string }
+  | { ok: false; error: string }
+> {
+  const parsed = parsePlaceOrder(body);
+  if ("error" in parsed) return { ok: false, error: parsed.error };
+
+  let address = parsed.address;
+  let customerLat: number | null = null;
+  let customerLng: number | null = null;
+
+  if (parsed.fulfillment === "pickup") {
+    address = STORE_ADDRESS;
+    customerLat = STORE_LOCATION.lat;
+    customerLng = STORE_LOCATION.lng;
+  } else {
+    const checked = await validateDeliveryAddress(parsed.address);
+    if (!checked.ok) return { ok: false, error: checked.error };
+    customerLat = checked.point.lat;
+    customerLng = checked.point.lng;
+  }
+
   return withStore(() => {
     const data = load();
-    const parsed = parsePlaceOrder(body);
-    if ("error" in parsed) return { ok: false, error: parsed.error };
     if (data.orders.length >= ORDER_STORE_LIMIT || recentOrderCount(data) >= ORDER_HOUR_LIMIT) {
       return { ok: false, error: "The shop is busy. Try again in a little while." };
     }
@@ -552,8 +642,13 @@ export function placeOrder(
     const timestamp = nowIso();
     const order: Order = {
       id: randomUUID(),
+      orderNumber: nextOrderNumber(data.orders),
       customer: parsed.customer,
-      address: parsed.address,
+      address,
+      fulfillment: parsed.fulfillment,
+      customerLat,
+      customerLng,
+      pickedUpAt: null,
       items: built.items,
       notes: parsed.notes,
       status: "received",
@@ -565,7 +660,11 @@ export function placeOrder(
     data.orders.push(order);
     data.orderKeys.push({ orderId: order.id, tokenHash: hashToken(accessToken) });
     save(data);
-    return { ok: true, order, accessToken };
+    return {
+      ok: true,
+      order: buildCustomerTracking(order, data.orders),
+      accessToken,
+    };
   });
 }
 
@@ -601,14 +700,35 @@ function customerFailureDetail(data: StoreData, order: Order): string | null {
 
 function parsePlaceOrder(
   body: unknown,
-): { customer: string; address: string; notes: string; items: PlaceOrderItem[] } | { error: string } {
+):
+  | {
+      customer: string;
+      address: string;
+      notes: string;
+      items: PlaceOrderItem[];
+      fulfillment: Fulfillment;
+    }
+  | { error: string } {
   if (!isRecord(body)) return { error: "Expected an order." };
   if (typeof body.customer !== "string" || body.customer.trim().length === 0 || body.customer.trim().length > 80) {
     return { error: "Customer name is required." };
   }
-  if (typeof body.address !== "string" || body.address.trim().length === 0 || body.address.trim().length > 240) {
-    return { error: "Address is required." };
+
+  const fulfillment: Fulfillment =
+    body.fulfillment === "pickup" ? "pickup" : body.fulfillment === "delivery" ? "delivery" : "delivery";
+  if (body.fulfillment !== undefined && body.fulfillment !== "pickup" && body.fulfillment !== "delivery") {
+    return { error: "Choose delivery or pickup." };
   }
+
+  const addressRaw = typeof body.address === "string" ? body.address.trim() : "";
+  if (fulfillment === "delivery") {
+    if (addressRaw.length === 0 || addressRaw.length > 240) {
+      return { error: "Delivery address is required." };
+    }
+  } else if (addressRaw.length > 240) {
+    return { error: "Address is too long." };
+  }
+
   if (body.notes !== undefined && body.notes !== null && typeof body.notes !== "string") {
     return { error: "Notes must be text." };
   }
@@ -628,9 +748,10 @@ function parsePlaceOrder(
 
   return {
     customer: body.customer.trim(),
-    address: body.address.trim(),
+    address: addressRaw,
     notes: typeof body.notes === "string" ? body.notes.trim() : "",
     items,
+    fulfillment,
   };
 }
 
@@ -1022,6 +1143,9 @@ function applyStatus(data: StoreData, order: Order, payload: LooseStatus): Callb
 
   order.status = payload.status;
   order.updatedAt = nowIso();
+  if (payload.status === "picked_up" && !order.pickedUpAt) {
+    order.pickedUpAt = order.updatedAt;
+  }
   appendCallback(data, {
     orderId: order.id,
     action: "status",
