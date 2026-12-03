@@ -34,10 +34,9 @@ export type TrackingFields = {
 type OrderTrackerProps = {
   order: Order & TrackingFields;
   fallbackDetail: string | null;
-  sticky?: boolean;
 };
 
-export function OrderTracker({ order, fallbackDetail, sticky = false }: OrderTrackerProps) {
+export function OrderTracker({ order, fallbackDetail }: OrderTrackerProps) {
   const detail = statusErrorDetail(order, [], fallbackDetail);
   const steps = timelineSteps(order, detail);
   const currentIndex = steps.findIndex((step) => step.state === "current");
@@ -90,7 +89,7 @@ export function OrderTracker({ order, fallbackDetail, sticky = false }: OrderTra
 
   return (
     <section
-      className={sticky ? styles.trackerSticky : styles.section}
+      className={styles.trackerPanel}
       aria-live="polite"
       data-order-id={order.id}
       data-order-number={order.orderNumber}
@@ -121,15 +120,16 @@ export function OrderTracker({ order, fallbackDetail, sticky = false }: OrderTra
         </div>
       </div>
 
-      {!open ? (
-        <p className={styles.muted}>
-          {caption}
-          {typeof order.cookEtaMinutes === "number" && order.cookEtaMinutes > 0
-            ? ` · Cook ETA ~${order.cookEtaMinutes} min`
-            : ""}
-        </p>
-      ) : (
-        <div id={panelId} className={styles.trackerBody}>
+      <div className={styles.trackerSplit}>
+        {!open ? (
+          <p className={styles.muted}>
+            {caption}
+            {typeof order.cookEtaMinutes === "number" && order.cookEtaMinutes > 0
+              ? ` · Cook ETA ~${order.cookEtaMinutes} min`
+              : ""}
+          </p>
+        ) : (
+          <div id={panelId} className={styles.trackerBody}>
           <p>{itemSummary(order)}</p>
           <p>{fulfillment === "pickup" ? "Pickup at the shop" : order.address}</p>
           {order.notes ? <p>Notes: {order.notes}</p> : null}
@@ -156,6 +156,23 @@ export function OrderTracker({ order, fallbackDetail, sticky = false }: OrderTra
             </p>
           ) : null}
           {order.driverId ? <p>Driver: {order.driverId}</p> : null}
+        </div>
+        )}
+        {showMap ? (
+          <div className={styles.trackerMap}>
+            <DeliveryMap
+              compact
+              title={fulfillment === "pickup" ? "Shop" : "Map"}
+              store={{ lat: store.lat, lng: store.lng }}
+              customer={fulfillment === "delivery" ? customer : null}
+              driver={order.driverLocation ?? null}
+            />
+          </div>
+        ) : null}
+      </div>
+
+      {open ? (
+        <div className={styles.trackerProgress}>
           <div
             className={styles.track}
             role="progressbar"
@@ -186,18 +203,8 @@ export function OrderTracker({ order, fallbackDetail, sticky = false }: OrderTra
               );
             })}
           </ol>
-          {showMap ? (
-            <div className={styles.trackerMap}>
-              <DeliveryMap
-                title={fulfillment === "pickup" ? "Shop" : "Map"}
-                store={{ lat: store.lat, lng: store.lng }}
-                customer={fulfillment === "delivery" ? customer : null}
-                driver={order.driverLocation ?? null}
-              />
-            </div>
-          ) : null}
         </div>
-      )}
+      ) : null}
     </section>
   );
 }

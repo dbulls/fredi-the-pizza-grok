@@ -9,8 +9,10 @@ type DeliveryMapProps = {
   store: MapPoint;
   customer: MapPoint | null;
   driver: MapPoint | null;
-  /** Short label above the map so the tracker is obvious. */
+  /** Short label for the map. Compact mode uses it as the accessible name only. */
   title?: string;
+  /** Small square, without the title and legend. */
+  compact?: boolean;
 };
 
 type LeafletNS = typeof import("leaflet");
@@ -29,14 +31,15 @@ function leafletAPI(mod: unknown): LeafletNS {
 }
 
 /**
- * Leaflet + OSM tiles. Client-only; invalidates size after mount so sticky
- * tracker layouts still get a real interactive map.
+ * Leaflet + OSM tiles. Client-only; invalidates size after mount so the
+ * square still gets a real map.
  */
 export function DeliveryMap({
   store,
   customer,
   driver,
   title = "Live map",
+  compact = false,
 }: DeliveryMapProps) {
   const hostRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<{
@@ -61,7 +64,7 @@ export function DeliveryMap({
         const L = leafletAPI(mod);
 
         const map = L.map(host, {
-          zoomControl: true,
+          zoomControl: !compact,
           attributionControl: true,
         });
         L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
@@ -69,8 +72,9 @@ export function DeliveryMap({
           attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
         }).addTo(map);
 
+        const markerRadius = compact ? 5 : 8;
         const storeMarker = L.circleMarker([store.lat, store.lng], {
-          radius: 8,
+          radius: markerRadius,
           color: "#1a1a1a",
           fillColor: "#ffffff",
           fillOpacity: 1,
@@ -82,7 +86,7 @@ export function DeliveryMap({
         let customerMarker: import("leaflet").CircleMarker | null = null;
         if (customer) {
           customerMarker = L.circleMarker([customer.lat, customer.lng], {
-            radius: 8,
+            radius: markerRadius,
             color: "#0b3d91",
             fillColor: "#0b3d91",
             fillOpacity: 0.9,
@@ -95,7 +99,7 @@ export function DeliveryMap({
         let driverMarker: import("leaflet").CircleMarker | null = null;
         if (driver) {
           driverMarker = L.circleMarker([driver.lat, driver.lng], {
-            radius: 9,
+            radius: markerRadius,
             color: "#8a1f11",
             fillColor: "#c43c24",
             fillOpacity: 1,
@@ -108,19 +112,19 @@ export function DeliveryMap({
         const points: [number, number][] = [[store.lat, store.lng]];
         if (customer) points.push([customer.lat, customer.lng]);
         if (driver) points.push([driver.lat, driver.lng]);
+        const padding = compact ? 8 : 36;
         if (points.length === 1) {
           map.setView(points[0], 14);
         } else {
-          map.fitBounds(L.latLngBounds(points), { padding: [36, 36], maxZoom: 15 });
+          map.fitBounds(L.latLngBounds(points), { padding: [padding, padding], maxZoom: 15 });
         }
 
-        // Sticky / just-mounted layouts often report 0 size on first paint.
         const refresh = () => {
           map.invalidateSize();
           if (points.length === 1) {
             map.setView(points[0], 14);
           } else {
-            map.fitBounds(L.latLngBounds(points), { padding: [36, 36], maxZoom: 15 });
+            map.fitBounds(L.latLngBounds(points), { padding: [padding, padding], maxZoom: 15 });
           }
         };
         requestAnimationFrame(refresh);
@@ -151,7 +155,7 @@ export function DeliveryMap({
     };
     // Recreate when destinations change; driver updates in the effect below.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [store.lat, store.lng, customer?.lat, customer?.lng]);
+  }, [store.lat, store.lng, customer?.lat, customer?.lng, compact]);
 
   useEffect(() => {
     const current = mapRef.current;
@@ -182,7 +186,7 @@ export function DeliveryMap({
 
   return (
     <div className={styles.mapWrap}>
-      <h3 className={styles.mapTitle}>{title}</h3>
+      {compact ? null : <h3 className={styles.mapTitle}>{title}</h3>}
       <div ref={hostRef} className={styles.map} role="img" aria-label={title} />
       {error ? (
         <p className={styles.error} role="alert">
@@ -196,20 +200,22 @@ export function DeliveryMap({
           </a>
         </p>
       ) : null}
-      <ul className={styles.mapLegend}>
-        <li>
-          <span className={`${styles.dot} ${styles.dotStore}`} /> Shop
-        </li>
-        {customer ? (
+      {compact ? null : (
+        <ul className={styles.mapLegend}>
           <li>
-            <span className={`${styles.dot} ${styles.dotYou}`} /> You
+            <span className={`${styles.dot} ${styles.dotStore}`} /> Shop
           </li>
-        ) : null}
-        <li>
-          <span className={`${styles.dot} ${styles.dotDriver}`} /> Driver
-          {driver ? "" : " (after assignment)"}
-        </li>
-      </ul>
+          {customer ? (
+            <li>
+              <span className={`${styles.dot} ${styles.dotYou}`} /> You
+            </li>
+          ) : null}
+          <li>
+            <span className={`${styles.dot} ${styles.dotDriver}`} /> Driver
+            {driver ? "" : " (after assignment)"}
+          </li>
+        </ul>
+      )}
     </div>
   );
 }

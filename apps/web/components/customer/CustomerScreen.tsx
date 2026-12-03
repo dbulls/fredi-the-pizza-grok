@@ -23,7 +23,7 @@ import styles from "./customer.module.css";
 
 const POLL_MS = 2000;
 const ACTIVE_ORDER_STORAGE_KEY = "fredi-customer-order";
-/** Drop the sticky tracker / localStorage restore this long after delivered. */
+/** Drop the order tracker and its saved restore this long after delivered. */
 const DELIVERED_CLEAR_MS = 5 * 60 * 1000;
 
 type OrderAccess = { id: string; token: string; orderNumber?: string };
@@ -368,12 +368,11 @@ export function CustomerScreen() {
           <OrderTracker
             order={activeOrder}
             fallbackDetail={fallbackDetails[activeOrder.id] ?? null}
-            sticky
           />
         </div>
       ) : access ? (
         <div className={styles.trackerDock}>
-          <section className={styles.trackerSticky} aria-live="polite">
+          <section className={styles.trackerPanel} aria-live="polite">
             <h2 className={styles.heading}>Your order</h2>
             <p>Waiting for the order status.</p>
           </section>

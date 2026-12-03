@@ -274,21 +274,47 @@
 
 .toppingList {
   display: grid;
-  grid-template-columns: 1fr;
-  gap: 0.65rem;
-}
-
-@media (min-width: 560px) {
-  .toppingList {
-    grid-template-columns: 1fr 1fr;
-  }
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 11.25rem), 1fr));
+  gap: 0.75rem;
+  align-items: start;
 }
 
 .toppingRow {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.4rem 0.6rem;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0.4rem;
+  min-width: 0;
+}
+
+.toppingRow .choice {
+  display: flex;
+  box-sizing: border-box;
+  width: 100%;
+  height: 2.75rem;
+  min-height: 2.75rem;
+  margin: 0;
+  padding: 0 0.75rem;
+  overflow: hidden;
+}
+
+.toppingRow .choice input {
+  flex: none;
+}
+
+.choiceLabel {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.toppingRow .amount {
+  box-sizing: border-box;
+  width: 100%;
+  height: 2.75rem;
+  min-height: 2.75rem;
+  margin: 0;
 }
 
 .amount {
@@ -526,33 +552,21 @@
 }
 
 .trackerDock {
-  position: sticky;
-  top: 0;
-  z-index: 40;
+  position: static;
   margin: 0 0 1rem;
-  margin-left: calc(-1 * clamp(1rem, 2vw, 2rem));
-  margin-right: calc(-1 * clamp(1rem, 2vw, 2rem));
-  padding-left: clamp(1rem, 2vw, 2rem);
-  padding-right: clamp(1rem, 2vw, 2rem);
-  padding-top: 0.65rem;
-  padding-bottom: 0.65rem;
-  background: rgba(246, 246, 246, 0.94);
-  border-bottom: 0;
-  box-shadow: 0 10px 24px rgba(25, 25, 25, 0.06);
+  padding: 0;
+  background: transparent;
+  box-shadow: none;
 }
 
-.trackerSticky {
-  position: relative;
-  top: auto;
-  z-index: 1;
+.trackerPanel {
+  position: static;
   margin-top: 0;
   padding: 0.95rem 1.05rem 1rem;
   border: 0;
   border-radius: var(--radius);
   background: var(--color-card);
   box-shadow: var(--shadow);
-  max-height: min(70vh, 36rem);
-  overflow: auto;
 }
 
 .trackerHead {
@@ -561,6 +575,15 @@
   align-items: flex-start;
   justify-content: space-between;
   gap: 0.5rem 1rem;
+  min-width: 0;
+}
+
+.trackerSplit {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 23rem);
+  gap: 1rem 1.25rem;
+  align-items: start;
+  margin-top: 0.85rem;
 }
 
 .trackerHeadActions {
@@ -571,11 +594,35 @@
 }
 
 .trackerBody {
-  margin-top: 0.35rem;
+  margin-top: 0;
+}
+
+.trackerProgress {
+  margin-top: 0.85rem;
 }
 
 .trackerMap {
-  margin-top: 0.85rem;
+  position: relative;
+  width: 100%;
+  aspect-ratio: 1;
+  margin: 0;
+  justify-self: end;
+}
+
+.trackerMap .mapWrap {
+  position: absolute;
+  inset: 0;
+}
+
+.trackerMap .map {
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  border-radius: 12px;
+}
+
+.trackerMap .map :global(.leaflet-container) {
+  border-radius: 12px;
 }
 
 .etaBadge {
@@ -738,15 +785,12 @@
 }
 
 @media (max-width: 860px) {
-  .trackerDock {
-    margin-left: -1rem;
-    margin-right: -1rem;
-    padding-left: 1rem;
-    padding-right: 1rem;
+  .trackerSplit {
+    grid-template-columns: 1fr;
   }
 
-  .trackerSticky {
-    max-height: min(55vh, 28rem);
+  .trackerMap {
+    width: min(23rem, 100%);
   }
 
   .map {
