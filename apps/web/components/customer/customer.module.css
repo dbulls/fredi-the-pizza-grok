@@ -75,10 +75,10 @@
 
 .brand {
   margin: 0 0 0.85rem;
-  font-family: var(--font-display), var(--font-body), ui-sans-serif, sans-serif;
+  font-family: var(--font-body), ui-sans-serif, sans-serif;
   font-size: clamp(2.35rem, 5.5vw, 3.85rem);
   font-weight: 800;
-  font-stretch: normal;
+  font-stretch: 100%;
   font-synthesis: none;
   letter-spacing: -0.015em;
   line-height: 1.08;

@@ -16,7 +16,7 @@
   --shadow: 0 14px 36px rgba(26, 21, 18, 0.09);
 }
 
-/* --font-display / --font-body are set by next/font on <html> */
+/* --font-body is set by next/font on <html> */
 
 * {
   box-sizing: border-box;
@@ -44,7 +44,7 @@ main {
   padding: 0;
 }
 
-/* Section UI titles use the body face — Syne only for the hero brand. */
+/* Titles use the body face so the header is not a stretched display cut. */
 h1,
 h2,
 h3 {

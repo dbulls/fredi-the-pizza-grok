@@ -1,15 +1,8 @@
 import type { ReactNode } from "react";
 import type { Metadata } from "next";
-import { Manrope, Syne } from "next/font/google";
+import { Manrope } from "next/font/google";
 import "leaflet/dist/leaflet.css";
 import "./globals.css";
-
-const display = Syne({
-  subsets: ["latin"],
-  display: "swap",
-  variable: "--font-display",
-  adjustFontFallback: false,
-});
 
 const body = Manrope({
   subsets: ["latin"],
@@ -25,7 +18,7 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
-    <html lang="en" className={`${display.variable} ${body.variable}`}>
+    <html lang="en" className={body.variable}>
       <body>{children}</body>
     </html>
   );
