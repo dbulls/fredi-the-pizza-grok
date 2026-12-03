@@ -7,13 +7,6 @@ import type {
   ShopSnapshot,
 } from "@/lib/types";
 
-export class OpsAuthError extends Error {
-  constructor() {
-    super("Unauthorized.");
-    this.name = "OpsAuthError";
-  }
-}
-
 const opsHeaders = {
   Accept: "application/json",
   "X-Ops-Request": "1",
@@ -25,7 +18,6 @@ export async function fetchSnapshot(): Promise<ShopSnapshot> {
     cache: "no-store",
     headers: { Accept: "application/json" },
   });
-  if (response.status === 401) throw new OpsAuthError();
   if (!response.ok) {
     throw new Error(await readError(response));
   }
@@ -41,7 +33,6 @@ export async function postOrderEvent(orderId: string, event: OpsOrderEvent): Pro
     },
     body: JSON.stringify(event),
   });
-  if (response.status === 401) throw new OpsAuthError();
   if (!response.ok) {
     throw new Error(await readError(response));
   }
@@ -59,7 +50,6 @@ export async function postRetry(orderId: string): Promise<void> {
     method: "POST",
     headers: opsHeaders,
   });
-  if (response.status === 401) throw new OpsAuthError();
   if (!response.ok) {
     throw new Error(await readError(response));
   }
@@ -75,7 +65,6 @@ export async function postDriverAvailability(body: DriverAvailabilityRequest): P
     },
     body: JSON.stringify(body),
   });
-  if (response.status === 401) throw new OpsAuthError();
   if (!response.ok) {
     throw new Error(await readError(response));
   }
@@ -87,7 +76,6 @@ export async function fetchSchedule(): Promise<ScheduleView> {
     cache: "no-store",
     headers: { Accept: "application/json" },
   });
-  if (response.status === 401) throw new OpsAuthError();
   if (!response.ok) {
     throw new Error(await readError(response));
   }
@@ -104,7 +92,6 @@ export async function postSchedule(driverId: DriverName, shifts: DayShift[]): Pr
     },
     body: JSON.stringify({ driverId, shifts }),
   });
-  if (response.status === 401) throw new OpsAuthError();
   if (!response.ok) {
     throw new Error(await readError(response));
   }

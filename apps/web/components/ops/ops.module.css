@@ -595,88 +595,6 @@
   margin-top: 0.85rem;
 }
 
-.linkButton {
-  font: inherit;
-  font-family: var(--font-body), ui-sans-serif, sans-serif;
-  font-weight: 700;
-  font-size: 0.95rem;
-  min-height: 2.5rem;
-  padding: 0 0.15rem;
-  border: 0;
-  background: transparent;
-  color: var(--color-primary);
-  cursor: pointer;
-  text-decoration: underline;
-  text-underline-offset: 0.18em;
-}
-
-.linkButton:hover {
-  color: var(--color-primary-press);
-}
-
-.login {
-  max-width: 24rem;
-  margin-top: 1.15rem;
-  padding: 1.25rem 1.25rem 1.35rem;
-  border: 1px solid color-mix(in srgb, var(--color-border) 75%, transparent);
-  border-radius: var(--radius);
-  background: var(--color-card);
-  box-shadow: 0 12px 28px rgba(26, 21, 18, 0.08);
-}
-
-.login p {
-  margin: 0;
-  color: var(--color-muted-foreground);
-  font-weight: 600;
-  line-height: 1.45;
-}
-
-.login label {
-  display: block;
-  margin-top: 0.9rem;
-  font-weight: 700;
-  font-size: 0.95rem;
-}
-
-.login input {
-  font: inherit;
-  font-family: var(--font-body), ui-sans-serif, sans-serif;
-  display: block;
-  width: 100%;
-  min-height: 2.7rem;
-  margin-top: 0.35rem;
-  padding: 0.45rem 0.7rem;
-  border: 1px solid var(--color-border);
-  border-radius: 12px;
-  background: var(--color-card);
-  color: var(--color-foreground);
-}
-
-.login button {
-  font: inherit;
-  font-family: var(--font-body), ui-sans-serif, sans-serif;
-  font-weight: 700;
-  margin-top: 1.05rem;
-  min-height: 2.7rem;
-  padding: 0.45rem 1.2rem;
-  border: 0;
-  border-radius: 12px;
-  background: var(--color-primary);
-  color: var(--color-on-primary);
-  cursor: pointer;
-  box-shadow: 0 6px 14px color-mix(in srgb, var(--color-primary) 24%, transparent);
-}
-
-.login button:hover:not(:disabled) {
-  background: var(--color-primary-press);
-}
-
-.login button:disabled {
-  cursor: not-allowed;
-  opacity: 0.6;
-  box-shadow: none;
-}
-
 .emptyState {
   margin: 0.55rem 0 0;
   color: var(--color-muted-foreground);
@@ -698,7 +616,6 @@
   .primary,
   .switchButton,
   .photoBanner svg,
-  .login button,
   .driverHead,
   .driverHeadOpen {
     transition:
