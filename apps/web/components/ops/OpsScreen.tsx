@@ -39,35 +39,43 @@ export function OpsScreen() {
   if (authed !== true) {
     return (
       <main className={styles.page}>
-        <h1>Ops</h1>
-        {authed === null ? <p>Checking access.</p> : <OpsLogin onSuccess={() => setAuthed(true)} />}
+        <header className={styles.header}>
+          <h1 className={styles.pageTitle}>Ops</h1>
+        </header>
+        {authed === null ? <p className={styles.emptyState}>Checking access.</p> : <OpsLogin onSuccess={() => setAuthed(true)} />}
       </main>
     );
   }
 
   return (
     <main className={styles.page} aria-busy={snapshot === null}>
-      <h1>Ops</h1>
-      <p>Choose a driver, then work the open orders.</p>
-      <p className={styles.nav}>
-        <Link href="/">
-          <Store aria-hidden="true" size={18} />
-          Customer page
-        </Link>
-        <button
-          type="button"
-          className={styles.linkButton}
-          onClick={() => {
-            void fetch("/api/ops/session", {
-              method: "DELETE",
-              headers: { "X-Ops-Request": "1" },
-            }).finally(() => setAuthed(false));
-          }}
-        >
-          Sign out
-        </button>
-      </p>
-      <BoardNotices board={board} />
+      <header className={styles.header}>
+        <div>
+          <h1 className={styles.pageTitle}>Ops</h1>
+          <p className={styles.lede}>Choose a driver, then work the open orders.</p>
+        </div>
+        <p className={styles.nav}>
+          <Link href="/">
+            <Store aria-hidden="true" size={18} />
+            Customer page
+          </Link>
+          <button
+            type="button"
+            className={styles.linkButton}
+            onClick={() => {
+              void fetch("/api/ops/session", {
+                method: "DELETE",
+                headers: { "X-Ops-Request": "1" },
+              }).finally(() => setAuthed(false));
+            }}
+          >
+            Sign out
+          </button>
+        </p>
+      </header>
+      <div className={styles.notices}>
+        <BoardNotices board={board} />
+      </div>
       {snapshot ? (
         <>
           <StaffBoard
@@ -92,7 +100,7 @@ export function OpsScreen() {
           <EventLog events={snapshot.events} />
         </>
       ) : board.loadError ? null : (
-        <p>Loading the shop...</p>
+        <p className={styles.emptyState}>Loading the shop...</p>
       )}
     </main>
   );

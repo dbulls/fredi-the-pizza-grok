@@ -18,7 +18,7 @@ export function CompanyPanel({
   const roster = rosterDrivers(drivers);
 
   return (
-    <section aria-labelledby="ops-company">
+    <section className={styles.boardSection} aria-labelledby="ops-company">
       <h2 id="ops-company" className={styles.sectionTitle}>
         Weekly hours
       </h2>

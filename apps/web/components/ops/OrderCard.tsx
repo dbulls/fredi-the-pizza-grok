@@ -28,43 +28,45 @@ export function OrderCard({
           <FoodPhoto itemId={lead.menuItemId} />
         </span>
       ) : null}
-      <div className={styles.cardHeader}>
-        <h3 className={styles.cardTitle}>{order.customer}</h3>
-        <span className={styles.status}>{statusLabel(order.status)}</span>
+      <div className={styles.cardBody}>
+        <div className={styles.cardHeader}>
+          <h3 className={styles.cardTitle}>{order.customer}</h3>
+          <span className={styles.status}>{statusLabel(order.status)}</span>
+        </div>
+        {changed ? <p className={styles.meta}>Updated</p> : null}
+        <p className={styles.meta}>
+          {order.orderNumber ? `${order.orderNumber} · ` : ""}
+          {order.fulfillment === "pickup" ? "Pickup" : "Delivery"}
+        </p>
+        <p className={styles.cardLine}>{order.fulfillment === "pickup" ? "Pickup at shop" : order.address}</p>
+        <p className={styles.cardLine}>Driver: {order.driverId ?? "Unassigned"}</p>
+        {order.notes ? <p className={styles.cardLine}>Notes: {order.notes}</p> : null}
+        <p className={styles.meta}>
+          Placed {formatWhen(order.createdAt)}
+          {" · "}
+          Updated {formatWhen(order.updatedAt)}
+        </p>
+        <details className={styles.details}>
+          <summary>Items and total</summary>
+          <p className={`${styles.meta} ${styles.idLine}`}>Order {order.id}</p>
+          {order.items.length > 0 ? (
+            <ul className={styles.items}>
+              {order.items.map((item, index) => (
+                <li key={`${item.menuItemId}-${item.sizeId}-${index}`}>
+                  <span>{itemSummary(item)}</span>
+                  <span className={styles.price}>{money(item.unitPrice * item.quantity)}</span>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className={styles.meta}>No items on this order.</p>
+          )}
+          <p className={styles.cardLine}>Total {money(orderTotal(order))}</p>
+        </details>
+        <p className={styles.guide}>{guidance}</p>
+        {children}
+        {note ? <p className={styles.note}>{note}</p> : null}
       </div>
-      {changed ? <p className={styles.meta}>Updated</p> : null}
-      <p className={styles.meta}>
-        {order.orderNumber ? `${order.orderNumber} · ` : ""}
-        {order.fulfillment === "pickup" ? "Pickup" : "Delivery"}
-      </p>
-      <p>{order.fulfillment === "pickup" ? "Pickup at shop" : order.address}</p>
-      <p>Driver: {order.driverId ?? "Unassigned"}</p>
-      {order.notes ? <p>Notes: {order.notes}</p> : null}
-      <p className={styles.meta}>
-        Placed {formatWhen(order.createdAt)}
-        {" · "}
-        Updated {formatWhen(order.updatedAt)}
-      </p>
-      <details className={styles.details}>
-        <summary>Items and total</summary>
-        <p className={`${styles.meta} ${styles.idLine}`}>Order {order.id}</p>
-        {order.items.length > 0 ? (
-          <ul className={styles.items}>
-            {order.items.map((item, index) => (
-              <li key={`${item.menuItemId}-${item.sizeId}-${index}`}>
-                <span>{itemSummary(item)}</span>
-                <span className={styles.price}>{money(item.unitPrice * item.quantity)}</span>
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <p className={styles.meta}>No items on this order.</p>
-        )}
-        <p>Total {money(orderTotal(order))}</p>
-      </details>
-      <p className={styles.guide}>{guidance}</p>
-      {children}
-      {note ? <p className={styles.note}>{note}</p> : null}
     </article>
   );
 }

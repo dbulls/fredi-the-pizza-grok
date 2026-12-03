@@ -45,11 +45,13 @@ export function CheckoutForm({
   onSubmit,
 }: CheckoutFormProps) {
   const [etaMinutes, setEtaMinutes] = useState<number | null>(null);
+  const [estimatePending, setEstimatePending] = useState(false);
   const etaSeq = useRef(0);
 
   useEffect(() => {
     if (fulfillment === "pickup") {
       const seq = ++etaSeq.current;
+      setEstimatePending(true);
       const timer = window.setTimeout(() => {
         void fetchEta(seq, { fulfillment: "pickup" });
       }, ETA_DEBOUNCE_MS);
@@ -64,10 +66,12 @@ export function CheckoutForm({
     if (!hasCoords && !shapeOk) {
       etaSeq.current += 1;
       setEtaMinutes(null);
+      setEstimatePending(false);
       return;
     }
 
     const seq = ++etaSeq.current;
+    setEstimatePending(true);
     const timer = window.setTimeout(() => {
       void fetchEta(seq, {
         fulfillment: "delivery",
@@ -102,15 +106,18 @@ export function CheckoutForm({
       if (seq !== etaSeq.current) return;
       if (!response.ok) {
         setEtaMinutes(null);
+        setEstimatePending(false);
         return;
       }
       const payload: unknown = await response.json();
       const total = readTotalMinutes(payload);
       if (seq !== etaSeq.current) return;
       setEtaMinutes(total);
+      setEstimatePending(false);
     } catch {
       if (seq !== etaSeq.current) return;
       setEtaMinutes(null);
+      setEstimatePending(false);
     }
   }
 
@@ -173,7 +180,14 @@ export function CheckoutForm({
             Pickup at 1225 Geddes Ave, Ann Arbor, MI 48109.
           </p>
         )}
-        {etaMinutes !== null ? (
+        {estimatePending ? (
+          <p className={styles.checkoutEta} aria-live="polite" aria-busy="true">
+            <span className={styles.checkoutEtaPending}>
+              <span className={styles.checkoutEtaSpinner} aria-hidden="true" />
+              Estimating time…
+            </span>
+          </p>
+        ) : etaMinutes !== null ? (
           <p className={styles.checkoutEta} aria-live="polite">
             <span className={styles.checkoutEtaLabel}>Estimated total</span>
             <span className={styles.checkoutEtaValue}>~{etaMinutes} min</span>

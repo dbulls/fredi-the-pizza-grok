@@ -44,20 +44,21 @@ main {
   padding: 0;
 }
 
+/* Section UI titles use the body face — Syne only for the hero brand. */
 h1,
 h2,
 h3 {
-  font-family: var(--font-display), ui-sans-serif, sans-serif;
+  font-family: var(--font-body), ui-sans-serif, sans-serif;
   font-stretch: normal;
   font-synthesis: none;
+  letter-spacing: -0.015em;
 }
 
 h1 {
   margin: 0 0 0.35rem;
-  font-size: clamp(2.25rem, 4vw, 3.25rem);
+  font-size: clamp(1.75rem, 3vw, 2.25rem);
   font-weight: 800;
-  letter-spacing: -0.02em;
-  line-height: 1.1;
+  line-height: 1.15;
 }
 
 p {

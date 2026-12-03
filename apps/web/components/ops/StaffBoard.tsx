@@ -63,7 +63,7 @@ export function StaffBoard({
 
   return (
     <>
-      <section aria-labelledby="ops-driver">
+      <section className={styles.boardSection} aria-labelledby="ops-driver">
         <h2 id="ops-driver" className={styles.sectionTitle}>
           Driver
         </h2>
@@ -80,13 +80,13 @@ export function StaffBoard({
             </button>
           ))}
         </div>
-        <p>
+        <p className={styles.clockLine}>
           {driver
             ? driverClockLine(driver.name, driver.available, schedule)
             : `${selectedDriver} is missing from the latest snapshot.`}
         </p>
       </section>
-      <section aria-labelledby="ops-assigned">
+      <section className={styles.boardSection} aria-labelledby="ops-assigned">
         <h2 id="ops-assigned" className={styles.sectionTitle}>
           {`${selectedDriver}'s orders`}
         </h2>
@@ -102,7 +102,7 @@ export function StaffBoard({
           onRetry={onRetry}
         />
       </section>
-      <section aria-labelledby="ops-running">
+      <section className={styles.boardSection} aria-labelledby="ops-running">
         <h2 id="ops-running" className={styles.sectionTitle}>
           Running orders
         </h2>
@@ -145,7 +145,7 @@ function OrderGrid({
   onRetry: (order: Order) => void;
 }) {
   const reduceMotion = useReducedMotion();
-  if (orders.length === 0) return <p>{emptyLabel}</p>;
+  if (orders.length === 0) return <p className={styles.emptyState}>{emptyLabel}</p>;
   return (
     <div className={styles.orderGrid}>
       {orders.map((order, index) => {

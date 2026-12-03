@@ -134,9 +134,12 @@ type RouteOpts = {
 };
 
 /**
- * Draw a route polyline. Shows a straight-line fallback immediately, then
- * upgrades to street geometry via /api/geo/directions. Debounced driver moves keep
- * the prior street polyline until the new request settles.
+ * Draw a route polyline. Shows a straight-line fallback from CURRENT `from`
+ * immediately when endpoints change, then upgrades to street geometry via
+ * /api/geo/directions. Tiny nudges keep an existing OSRM line; meaningful
+ * moves (divert/teleport beyond threshold) always wipe the old trail and
+ * re-fetch from the new driver/shop coords — never leave a path that starts
+ * at a stale position.
  */
 function setRouteLine(
   handle: MapHandle,
@@ -169,27 +172,35 @@ function setRouteLine(
     return;
   }
 
-  // Visible fallback only when nothing is drawn yet, or we still only have a
-  // straight line for these ends. Never wipe a street route for a tiny nudge.
-  if (!handle.routeLine || !handle.routeIsOsrm) {
-    applyRouteLatLngs(handle, straightLatLngs(from, to), false);
+  // Meaningful move (or no street route yet): replace geometry immediately
+  // from CURRENT `from` → `to`. This drops any outdated OSRM trail that still
+  // starts at the old driver/shop position (e.g. after divert/teleport).
+  applyRouteLatLngs(handle, straightLatLngs(from, to), false);
+
+  // Drop the prior successful ends so a large divert cannot skip re-fetch
+  // just because an older OSRM line is still on the map.
+  if (!endsUnchanged) {
+    lastEndsRef.current = null;
   }
 
   const schedule = () => {
     abortRef.current?.abort();
     const controller = new AbortController();
     abortRef.current = controller;
+    // Capture ends at fetch time so a late response never paints a stale path.
+    const fetchFrom = from;
+    const fetchTo = to;
     void (async () => {
       try {
-        const latlngs = await fetchRouteLatLngs(from, to, controller.signal);
+        const latlngs = await fetchRouteLatLngs(fetchFrom, fetchTo, controller.signal);
         if (controller.signal.aborted) return;
         applyRouteLatLngs(handle, latlngs, true);
-        lastEndsRef.current = { from, to };
+        lastEndsRef.current = { from: fetchFrom, to: fetchTo };
       } catch (err) {
         if (controller.signal.aborted) return;
         // Keep trying later — do not lock lastEndsRef on failure.
-        if (!handle.routeLine) {
-          applyRouteLatLngs(handle, straightLatLngs(from, to), false);
+        if (!handle.routeLine || !handle.routeIsOsrm) {
+          applyRouteLatLngs(handle, straightLatLngs(fetchFrom, fetchTo), false);
         }
         if (process.env.NODE_ENV !== "production") {
           console.warn("[DeliveryMap] street route failed; using straight line", err);
