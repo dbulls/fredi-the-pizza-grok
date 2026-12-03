@@ -584,7 +584,7 @@
 
 .trackerSplit {
   display: grid;
-  grid-template-columns: minmax(0, 22rem) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   gap: 0.45rem 0.75rem;
   align-items: start;
   margin-top: 0.45rem;
@@ -598,7 +598,11 @@
 }
 
 .trackerBody {
+  width: 100%;
+  max-width: 22rem;
   margin-top: 0;
+  margin-inline: auto;
+  justify-self: center;
 }
 
 .trackerBody > p {
@@ -828,16 +832,56 @@
   }
 }
 
+.footer {
+  margin-top: 2.75rem;
+  padding-top: 1.35rem;
+  border-top: 1px solid var(--color-border);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.65rem 1.5rem;
+}
+
+.footerAddress {
+  margin: 0;
+  font-size: 0.95rem;
+  font-weight: 600;
+  color: var(--color-muted-foreground);
+  letter-spacing: -0.01em;
+}
+
+.footerLinks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem 1.15rem;
+}
+
+.footerLink {
+  font-size: 0.95rem;
+  font-weight: 800;
+  text-decoration: none;
+  color: var(--color-primary);
+}
+
+.footerLink:hover {
+  color: var(--color-primary-press);
+  text-decoration: underline;
+  text-underline-offset: 0.18em;
+}
+
 @media (prefers-reduced-motion: no-preference) {
   .button,
   .navLink,
+  .footerLink,
   .photoFrame svg,
   .cartPhoto svg,
   .fill {
     transition:
       transform 220ms ease,
       box-shadow 200ms ease,
-      background-color 180ms ease;
+      background-color 180ms ease,
+      color 180ms ease;
   }
 
   .tile:hover .photoFrame svg,

@@ -22,6 +22,8 @@ export function AddressSearch({ id, value, disabled = false, onChange }: Address
   const [suggestions, setSuggestions] = useState<AddressSuggestion[]>([]);
   const [activeIndex, setActiveIndex] = useState(-1);
   const requestSeq = useRef(0);
+  /** After a pick, skip the suggest fetch for that exact label so the list stays closed. */
+  const skipNextFetchRef = useRef<string | null>(null);
 
   useEffect(() => {
     const query = value.trim();
@@ -29,6 +31,16 @@ export function AddressSearch({ id, value, disabled = false, onChange }: Address
       setSuggestions([]);
       setLoading(false);
       setActiveIndex(-1);
+      skipNextFetchRef.current = null;
+      return;
+    }
+
+    if (skipNextFetchRef.current !== null && skipNextFetchRef.current === query) {
+      skipNextFetchRef.current = null;
+      setSuggestions([]);
+      setLoading(false);
+      setActiveIndex(-1);
+      setOpen(false);
       return;
     }
 
@@ -74,10 +86,14 @@ export function AddressSearch({ id, value, disabled = false, onChange }: Address
   }, []);
 
   function pick(suggestion: AddressSuggestion) {
-    onChange(suggestion.label);
+    skipNextFetchRef.current = suggestion.label.trim();
+    // Invalidate any in-flight suggest so a late response cannot reopen the list.
+    requestSeq.current += 1;
+    setLoading(false);
     setSuggestions([]);
     setOpen(false);
     setActiveIndex(-1);
+    onChange(suggestion.label);
   }
 
   function onKeyDown(event: KeyboardEvent<HTMLInputElement>) {
@@ -146,7 +162,11 @@ export function AddressSearch({ id, value, disabled = false, onChange }: Address
                   aria-selected={active}
                   className={active ? `${styles.addressOption} ${styles.addressOptionActive}` : styles.addressOption}
                   onMouseEnter={() => setActiveIndex(index)}
-                  onClick={() => pick(suggestion)}
+                  onMouseDown={(event) => {
+                    // Prevent input blur before the pick; one press fills and closes.
+                    event.preventDefault();
+                    pick(suggestion);
+                  }}
                 >
                   {suggestion.label}
                 </button>

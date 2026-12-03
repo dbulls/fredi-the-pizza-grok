@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { ClipboardList } from "lucide-react";
 import { CustomerScreen } from "@/components/customer/CustomerScreen";
+import { ShopFooter } from "@/components/customer/ShopFooter";
 import styles from "@/components/customer/customer.module.css";
 
 export default function HomePage() {
@@ -17,6 +18,7 @@ export default function HomePage() {
         </Link>
       </div>
       <CustomerScreen />
+      <ShopFooter />
     </main>
   );
 }
