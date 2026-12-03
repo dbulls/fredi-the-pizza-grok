@@ -115,35 +115,36 @@ export function CheckoutForm({
   }
 
   return (
-    <section className={styles.section}>
+    <section className={styles.checkoutPanel}>
       <h2 className={styles.heading}>Checkout</h2>
-      <p className={styles.muted}>
-        Delivery within 15 miles of 1225 Geddes Ave, or pick up at the shop. Search for a street
-        address, then pick a suggestion — we still verify it before the order goes through.
+      <p className={styles.checkoutLead}>
+        Delivery within 15 miles of 1225 Geddes Ave, or pick up at the shop.
       </p>
-      <form onSubmit={onSubmit}>
-        <fieldset className={styles.fieldset}>
+      <form className={styles.checkoutForm} onSubmit={onSubmit}>
+        <fieldset className={`${styles.fieldset} ${styles.fulfillmentFieldset}`}>
           <legend>How do you want it?</legend>
-          <label className={styles.choice}>
-            <input
-              type="radio"
-              name="fulfillment"
-              value="delivery"
-              checked={fulfillment === "delivery"}
-              onChange={() => onFulfillment("delivery")}
-            />
-            Delivery
-          </label>
-          <label className={styles.choice}>
-            <input
-              type="radio"
-              name="fulfillment"
-              value="pickup"
-              checked={fulfillment === "pickup"}
-              onChange={() => onFulfillment("pickup")}
-            />
-            Pickup in store
-          </label>
+          <div className={styles.fulfillmentChoices}>
+            <label className={styles.fulfillmentChoice}>
+              <input
+                type="radio"
+                name="fulfillment"
+                value="delivery"
+                checked={fulfillment === "delivery"}
+                onChange={() => onFulfillment("delivery")}
+              />
+              <span>Delivery</span>
+            </label>
+            <label className={styles.fulfillmentChoice}>
+              <input
+                type="radio"
+                name="fulfillment"
+                value="pickup"
+                checked={fulfillment === "pickup"}
+                onChange={() => onFulfillment("pickup")}
+              />
+              <span>Pickup in store</span>
+            </label>
+          </div>
         </fieldset>
         <label className={styles.field}>
           Name
@@ -168,11 +169,14 @@ export function CheckoutForm({
             />
           </div>
         ) : (
-          <p className={styles.muted}>Pickup at 1225 Geddes Ave, Ann Arbor, MI 48109.</p>
+          <p className={`${styles.muted} ${styles.pickupNote}`}>
+            Pickup at 1225 Geddes Ave, Ann Arbor, MI 48109.
+          </p>
         )}
         {etaMinutes !== null ? (
           <p className={styles.checkoutEta} aria-live="polite">
-            Estimated total ~{etaMinutes} min
+            <span className={styles.checkoutEtaLabel}>Estimated total</span>
+            <span className={styles.checkoutEtaValue}>~{etaMinutes} min</span>
           </p>
         ) : null}
         <label className={styles.field}>
@@ -190,11 +194,11 @@ export function CheckoutForm({
             {error}
           </p>
         ) : null}
-        <div className={styles.row}>
-          <button type="button" className={styles.button} disabled={submitting} onClick={onBack}>
+        <div className={styles.checkoutActions}>
+          <button type="button" className={`${styles.button} ${styles.ghostButton}`} disabled={submitting} onClick={onBack}>
             Back
           </button>
-          <button type="submit" className={`${styles.button} ${styles.submit}`} disabled={!canPlace}>
+          <button type="submit" className={`${styles.button} ${styles.submit} ${styles.placeOrder}`} disabled={!canPlace}>
             {submitting ? "Placing order…" : "Place order"}
           </button>
         </div>

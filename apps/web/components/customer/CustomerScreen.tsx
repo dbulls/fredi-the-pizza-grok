@@ -429,10 +429,18 @@ export function CustomerScreen() {
         </aside>
       </div>
 
-      <section className={styles.lookupSection}>
+      <section id="lookup" className={styles.lookupSection} aria-labelledby="lookup-heading">
+        <div className={styles.lookupIntro}>
+          <h2 id="lookup-heading" className={styles.lookupHeading}>
+            Find an order
+          </h2>
+          <p className={styles.lookupCopy}>
+            Already ordered? Enter your order number to reopen live tracking.
+          </p>
+        </div>
         <form className={styles.lookupForm} onSubmit={lookupOrder}>
           <label className={styles.field}>
-            Find an order
+            Order number
             <input
               className={styles.input}
               name="orderNumber"

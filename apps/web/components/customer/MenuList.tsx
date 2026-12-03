@@ -56,9 +56,9 @@ export function MenuList({ menu, onAdd }: MenuListProps) {
   }
 
   return (
-    <div>
+    <div className={styles.menuList}>
       {groups.map((group) => (
-        <section key={group.title}>
+        <section key={group.title} className={styles.menuGroup}>
           <h3 className={styles.groupTitle}>{group.title}</h3>
           <div className={styles.menuGrid}>
             {group.items.map((item, index) => {
@@ -178,7 +178,7 @@ function ItemEditor({ item, onAdd }: { item: MenuItem; onAdd: MenuListProps["onA
           </div>
         </fieldset>
       ) : size ? (
-        <p>
+        <p className={styles.editorSoloPrice}>
           {size.name} ({formatDollars(size.price)})
         </p>
       ) : null}
@@ -224,7 +224,7 @@ function ItemEditor({ item, onAdd }: { item: MenuItem; onAdd: MenuListProps["onA
           </div>
         </fieldset>
       ) : null}
-      <div className={styles.row}>
+      <div className={styles.editorActions}>
         <div className={styles.stepper} aria-label="Quantity">
           <button
             type="button"
@@ -245,6 +245,7 @@ function ItemEditor({ item, onAdd }: { item: MenuItem; onAdd: MenuListProps["onA
             <Plus aria-hidden="true" size={18} />
           </button>
         </div>
+        {size ? <span className={styles.editorEach}>{formatDollars(each)} each</span> : null}
         <button
           type="button"
           className={added ? `${styles.button} ${styles.submit} ${styles.added}` : `${styles.button} ${styles.submit}`}
@@ -253,7 +254,6 @@ function ItemEditor({ item, onAdd }: { item: MenuItem; onAdd: MenuListProps["onA
         >
           {added ? "Added" : "Add to cart"}
         </button>
-        {size ? <span>{formatDollars(each)} each</span> : null}
       </div>
     </motion.div>
   );

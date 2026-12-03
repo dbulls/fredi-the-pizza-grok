@@ -54,6 +54,8 @@ export function OrderTracker({ order, fallbackDetail }: OrderTrackerProps) {
   const showMap = order.status !== "dispatch_failed";
   const panelId = useId();
   const [open, setOpen] = useState(true);
+  const etaText = order.etaLabel ?? caption;
+  const orderLabel = order.orderNumber || order.id;
 
   useEffect(() => {
     try {
@@ -98,19 +100,25 @@ export function OrderTracker({ order, fallbackDetail }: OrderTrackerProps) {
       data-collapsed={open ? "0" : "1"}
     >
       <div className={styles.trackerHead}>
-        <div>
-          <h2 className={styles.heading}>Your order</h2>
-          <p className={`${styles.muted} ${styles.orderId}`}>
-            Order <strong>{order.orderNumber || order.id}</strong>
-            {" · "}
+        <div className={styles.trackerHeadCopy}>
+          <p className={styles.trackerEyebrow}>Live tracking</p>
+          <h2 className={styles.trackerTitle}>
+            Order <span className={styles.orderId}>{orderLabel}</span>
+          </h2>
+          <p className={styles.trackerMeta}>
             {fulfillment === "pickup" ? "Pickup" : "Delivery"}
+            <span aria-hidden="true"> · </span>
+            <span className={styles.trackerStatusInline}>{caption}</span>
           </p>
         </div>
         <div className={styles.trackerHeadActions}>
-          <p className={styles.etaBadge}>{order.etaLabel ?? caption}</p>
+          <p className={styles.etaBadge} aria-label={`ETA: ${etaText}`}>
+            <span className={styles.etaBadgeLabel}>ETA</span>
+            <span className={styles.etaBadgeValue}>{etaText}</span>
+          </p>
           <button
             type="button"
-            className={styles.button}
+            className={styles.trackerToggle}
             aria-expanded={open}
             aria-controls={panelId}
             onClick={toggle}
@@ -122,7 +130,7 @@ export function OrderTracker({ order, fallbackDetail }: OrderTrackerProps) {
 
       <div className={styles.trackerSplit}>
         {!open ? (
-          <p className={styles.muted}>
+          <p className={`${styles.muted} ${styles.trackerCollapsed}`}>
             {caption}
             {typeof order.cookEtaMinutes === "number" && order.cookEtaMinutes > 0
               ? ` · Cook ETA ~${order.cookEtaMinutes} min`
@@ -130,65 +138,71 @@ export function OrderTracker({ order, fallbackDetail }: OrderTrackerProps) {
           </p>
         ) : (
           <div id={panelId} className={styles.trackerBody}>
-          <p>{itemSummary(order)}</p>
-          <p>{fulfillment === "pickup" ? "Pickup at the shop" : order.address}</p>
-          {order.notes ? <p>Notes: {order.notes}</p> : null}
-          <p className={styles.total}>{formatDollars(orderTotal(order))}</p>
-          <p className={styles.statusLine}>{caption}</p>
-          {typeof order.cookEtaMinutes === "number" &&
-          order.cookEtaMinutes > 0 &&
-          order.status !== "picked_up" &&
-          order.status !== "delivered" ? (
-            <p className={styles.muted}>Cook ETA about {order.cookEtaMinutes} minutes (queue-aware).</p>
-          ) : null}
-          {fulfillment === "delivery" &&
-          typeof order.travelEtaMinutes === "number" &&
-          order.status === "picked_up" ? (
-            <p className={styles.muted}>
-              {order.travelEtaMinutes <= 0
-                ? "Driver is at your address."
-                : `Travel ETA about ${order.travelEtaMinutes} minutes.`}
+            <p className={styles.trackerItems}>{itemSummary(order)}</p>
+            <p className={styles.trackerAddress}>
+              {fulfillment === "pickup" ? "Pickup at the shop" : order.address}
             </p>
-          ) : null}
-          {failed && detail ? (
-            <p className={styles.failed} role="alert">
-              {detail}
-            </p>
-          ) : null}
-          {order.driverId ? <p>Driver: {order.driverId}</p> : null}
-          <div className={styles.trackerProgress}>
-            <div
-              className={styles.track}
-              role="progressbar"
-              aria-valuemin={0}
-              aria-valuemax={steps.length}
-              aria-valuenow={current}
-              aria-valuetext={`${caption} Step ${current} of ${steps.length}.`}
-            >
-              <div
-                className={failed ? `${styles.fill} ${styles.fillFailed}` : styles.fill}
-                style={{ transform: `scaleX(${percent / 100})` }}
-              />
+            {order.notes ? <p className={styles.trackerNotes}>Notes: {order.notes}</p> : null}
+            <div className={styles.trackerFacts}>
+              <p className={styles.total}>{formatDollars(orderTotal(order))}</p>
+              <p className={styles.statusLine}>{caption}</p>
             </div>
-            <ol className={styles.trackerSteps} aria-hidden="true">
-              {steps.map((step) => {
-                const className = [
-                  styles.trackerStep,
-                  step.state === "done" ? styles.trackerDone : "",
-                  step.state === "current" ? styles.trackerCurrent : "",
-                  step.state === "upcoming" ? styles.trackerUpcoming : "",
-                ]
-                  .filter(Boolean)
-                  .join(" ");
-                return (
-                  <li key={step.key} className={className}>
-                    {step.label}
-                  </li>
-                );
-              })}
-            </ol>
+            {typeof order.cookEtaMinutes === "number" &&
+            order.cookEtaMinutes > 0 &&
+            order.status !== "picked_up" &&
+            order.status !== "delivered" ? (
+              <p className={styles.trackerEtaHint}>
+                Cook ETA about {order.cookEtaMinutes} minutes (queue-aware).
+              </p>
+            ) : null}
+            {fulfillment === "delivery" &&
+            typeof order.travelEtaMinutes === "number" &&
+            order.status === "picked_up" ? (
+              <p className={styles.trackerEtaHint}>
+                {order.travelEtaMinutes <= 0
+                  ? "Driver is at your address."
+                  : `Travel ETA about ${order.travelEtaMinutes} minutes.`}
+              </p>
+            ) : null}
+            {failed && detail ? (
+              <p className={styles.failed} role="alert">
+                {detail}
+              </p>
+            ) : null}
+            {order.driverId ? <p className={styles.trackerDriver}>Driver: {order.driverId}</p> : null}
+            <div className={styles.trackerProgress}>
+              <div
+                className={styles.track}
+                role="progressbar"
+                aria-valuemin={0}
+                aria-valuemax={steps.length}
+                aria-valuenow={current}
+                aria-valuetext={`${caption} Step ${current} of ${steps.length}.`}
+              >
+                <div
+                  className={failed ? `${styles.fill} ${styles.fillFailed}` : styles.fill}
+                  style={{ transform: `scaleX(${percent / 100})` }}
+                />
+              </div>
+              <ol className={styles.trackerSteps} aria-hidden="true">
+                {steps.map((step) => {
+                  const className = [
+                    styles.trackerStep,
+                    step.state === "done" ? styles.trackerDone : "",
+                    step.state === "current" ? styles.trackerCurrent : "",
+                    step.state === "upcoming" ? styles.trackerUpcoming : "",
+                  ]
+                    .filter(Boolean)
+                    .join(" ");
+                  return (
+                    <li key={step.key} className={className}>
+                      {step.label}
+                    </li>
+                  );
+                })}
+              </ol>
+            </div>
           </div>
-        </div>
         )}
         {showMap ? (
           <div className={styles.trackerMap}>

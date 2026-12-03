@@ -9,7 +9,11 @@ const REVIEW_URL =
 export function ShopFooter() {
   return (
     <footer className={styles.footer}>
-      <p className={styles.footerAddress}>{STORE_ADDRESS}</p>
+      <div className={styles.footerBrand}>
+        <p className={styles.footerName}>Fredi the Pizza Grok</p>
+        <p className={styles.footerHours}>Campus delivery &amp; pickup</p>
+        <p className={styles.footerAddress}>{STORE_ADDRESS}</p>
+      </div>
       <nav className={styles.footerLinks} aria-label="Store links">
         <a className={styles.footerLink} href={`mailto:${CONTACT_EMAIL}`}>
           Contact us
