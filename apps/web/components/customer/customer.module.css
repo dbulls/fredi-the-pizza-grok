@@ -597,20 +597,21 @@
 }
 
 .trackerMap {
-  width: 6.75rem;
-  height: 6.75rem;
+  --map-size: 12rem;
+  width: var(--map-size);
+  height: var(--map-size);
   margin: 0;
 }
 
 .trackerMap .mapWrap {
-  width: 6.75rem;
-  height: 6.75rem;
+  width: var(--map-size);
+  height: var(--map-size);
 }
 
 .trackerMap .map {
-  width: 6.75rem;
-  height: 6.75rem;
-  min-height: 6.75rem;
+  width: var(--map-size);
+  height: var(--map-size);
+  min-height: var(--map-size);
   border-radius: 12px;
 }
 
