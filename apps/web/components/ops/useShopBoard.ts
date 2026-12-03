@@ -89,17 +89,36 @@ export function useShopBoard(enabled: boolean) {
     setBusyKey(key);
     setActionError(null);
     try {
-      await postOrderEvent(order.id, event);
+      const updated = await postOrderEvent(order.id, event);
       if (ignoreRef.current) return;
-      setHolds((current) => ({
-        ...current,
-        [order.id]: {
-          status: order.status,
-          driverId: order.driverId,
-          callbackIds: callbackIds(snapshot, order.id),
-          text: holdForEvent(order, event),
-        },
-      }));
+      if (updated) {
+        // Apply the response immediately so Accept / Picked up / Delivered
+        // advance the board on one click without waiting on poll/Fredi.
+        setSnapshot((current) =>
+          current
+            ? {
+                ...current,
+                orders: current.orders.map((row) => (row.id === updated.id ? updated : row)),
+              }
+            : current,
+        );
+        setHolds((current) => {
+          if (!(order.id in current)) return current;
+          const next = { ...current };
+          delete next[order.id];
+          return next;
+        });
+      } else if (event.action === "reassign") {
+        setHolds((current) => ({
+          ...current,
+          [order.id]: {
+            status: order.status,
+            driverId: order.driverId,
+            callbackIds: callbackIds(snapshot, order.id),
+            text: holdForEvent(order, event),
+          },
+        }));
+      }
       await refresh();
     } catch (error) {
       if (error instanceof OpsAuthError) {

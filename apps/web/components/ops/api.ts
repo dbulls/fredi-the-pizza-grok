@@ -1,5 +1,11 @@
 import type { DayShift, ScheduleView, Weekday } from "@/lib/schedule";
-import type { DriverAvailabilityRequest, DriverName, OpsOrderEvent, ShopSnapshot } from "@/lib/types";
+import type {
+  DriverAvailabilityRequest,
+  DriverName,
+  OpsOrderEvent,
+  Order,
+  ShopSnapshot,
+} from "@/lib/types";
 
 export class OpsAuthError extends Error {
   constructor() {
@@ -26,7 +32,7 @@ export async function fetchSnapshot(): Promise<ShopSnapshot> {
   return parseSnapshot(await response.json());
 }
 
-export async function postOrderEvent(orderId: string, event: OpsOrderEvent): Promise<void> {
+export async function postOrderEvent(orderId: string, event: OpsOrderEvent): Promise<Order | null> {
   const response = await fetch(`/api/orders/${encodeURIComponent(orderId)}/events`, {
     method: "POST",
     headers: {
@@ -38,6 +44,12 @@ export async function postOrderEvent(orderId: string, event: OpsOrderEvent): Pro
   if (response.status === 401) throw new OpsAuthError();
   if (!response.ok) {
     throw new Error(await readError(response));
+  }
+  try {
+    const body: unknown = await response.json();
+    return isOrder(body) ? body : null;
+  } catch {
+    return null;
   }
 }
 
@@ -160,6 +172,12 @@ function parseSchedule(value: unknown): ScheduleView {
 
 function isWeekday(value: unknown): value is Weekday {
   return value === 0 || value === 1 || value === 2 || value === 3 || value === 4 || value === 5 || value === 6;
+}
+
+function isOrder(value: unknown): value is Order {
+  if (!value || typeof value !== "object") return false;
+  const record = value as Partial<Order>;
+  return typeof record.id === "string" && typeof record.status === "string";
 }
 
 async function readError(response: Response): Promise<string> {

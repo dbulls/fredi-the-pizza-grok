@@ -4,7 +4,7 @@ Read this before changing the shop. The human overview is `README.md`. Fredi's o
 
 ## Goal
 
-This repo is the pizza shop. Fredi is an outside dispatcher that runs only when an HTTP wake arrives. The shop records orders and asks Fredi what to do. Fredi decides, then POSTs that decision to `callback_url`. The shop applies the callback. The shop does not assign a driver and does not advance a delivery status by itself.
+This repo is the pizza shop. Fredi is an outside dispatcher that runs only when an HTTP wake arrives. The shop records orders and asks Fredi what to do. Fredi decides, then POSTs that decision to `callback_url`. The shop applies the callback. The shop does not assign a driver by itself. Ops Accept / Picked up / Delivered advance those delivery statuses immediately and still wake Fredi to sync; late matching callbacks are treated as success.
 
 A successful wake does not change status and does not pick a driver. Only an accepted callback does.
 

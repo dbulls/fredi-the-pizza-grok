@@ -23,13 +23,14 @@ type MapHandle = {
   customerMarker: import("leaflet").CircleMarker | null;
   storeMarker: import("leaflet").CircleMarker | null;
   routeLine: import("leaflet").Polyline | null;
+  /** True when the current polyline came from OSRM (not a 2-point fallback). */
+  routeIsOsrm: boolean;
   L: LeafletNS;
 };
 
-const OSRM_BASE = "https://router.project-osrm.org/route/v1/driving";
-const ROUTE_DEBOUNCE_MS = 1500;
-/** Re-fetch when an endpoint moves more than ~25m (degrees ≈ meters / 111_320). */
-const ROUTE_MOVE_THRESHOLD_DEG = 0.00025;
+const ROUTE_DEBOUNCE_MS = 1200;
+/** Re-fetch when an endpoint moves more than ~40m. */
+const ROUTE_MOVE_THRESHOLD_DEG = 0.00035;
 
 function leafletAPI(mod: unknown): LeafletNS {
   if (!mod || typeof mod !== "object") {
@@ -54,8 +55,10 @@ function straightLatLngs(from: MapPoint, to: MapPoint): [number, number][] {
 function applyRouteLatLngs(
   handle: MapHandle,
   latlngs: [number, number][],
+  fromOsrm: boolean,
 ): void {
   const { L, map } = handle;
+  handle.routeIsOsrm = fromOsrm;
   if (handle.routeLine) {
     handle.routeLine.setLatLngs(latlngs);
     return;
@@ -65,7 +68,6 @@ function applyRouteLatLngs(
     weight: 4,
     opacity: 0.9,
     lineJoin: "round",
-    dashArray: undefined,
   }).addTo(map);
 }
 
@@ -73,12 +75,10 @@ function clearRouteLine(handle: MapHandle): void {
   if (!handle.routeLine) return;
   handle.map.removeLayer(handle.routeLine);
   handle.routeLine = null;
+  handle.routeIsOsrm = false;
 }
 
-function pointsMovedMeaningfully(
-  a: MapPoint | null,
-  b: MapPoint | null,
-): boolean {
+function pointsMovedMeaningfully(a: MapPoint | null, b: MapPoint | null): boolean {
   if (!a && !b) return false;
   if (!a || !b) return true;
   return (
@@ -87,50 +87,69 @@ function pointsMovedMeaningfully(
   );
 }
 
-type OsrmRouteResponse = {
-  code?: string;
-  routes?: Array<{
-    geometry?: {
-      coordinates?: [number, number][];
-    };
-  }>;
-};
-
-/** Fetch OSRM GeoJSON LineString coords ([lng,lat]) and convert to Leaflet [lat,lng]. */
-async function fetchOsrmLatLngs(
+/** Same-origin proxy → OSRM street geometry as Leaflet [lat,lng] pairs. */
+async function fetchRouteLatLngs(
   from: MapPoint,
   to: MapPoint,
   signal: AbortSignal,
 ): Promise<[number, number][]> {
-  const url = `${OSRM_BASE}/${from.lng},${from.lat};${to.lng},${to.lat}?overview=full&geometries=geojson`;
-  const res = await fetch(url, { signal });
+  const params = new URLSearchParams({
+    fromLat: String(from.lat),
+    fromLng: String(from.lng),
+    toLat: String(to.lat),
+    toLng: String(to.lng),
+  });
+  const res = await fetch(`/api/geo/directions?${params.toString()}`, {
+    cache: "no-store",
+    signal,
+  });
   if (!res.ok) {
-    throw new Error(`OSRM HTTP ${res.status}`);
+    throw new Error(`Route HTTP ${res.status}`);
   }
-  const data = (await res.json()) as OsrmRouteResponse;
-  if (data.code !== "Ok" || !data.routes?.[0]?.geometry?.coordinates?.length) {
-    throw new Error("OSRM returned no geometry");
+  const data: unknown = await res.json();
+  if (!data || typeof data !== "object" || !("coordinates" in data)) {
+    throw new Error("Route response missing coordinates");
   }
-  return data.routes[0].geometry.coordinates.map(([lng, lat]) => [lat, lng]);
+  const coords = (data as { coordinates: unknown }).coordinates;
+  if (!Array.isArray(coords) || coords.length < 2) {
+    throw new Error("Route geometry empty");
+  }
+  const out: [number, number][] = [];
+  for (const row of coords) {
+    if (!Array.isArray(row) || row.length < 2) continue;
+    const lat = Number(row[0]);
+    const lng = Number(row[1]);
+    if (!Number.isFinite(lat) || !Number.isFinite(lng)) continue;
+    out.push([lat, lng]);
+  }
+  if (out.length < 2) throw new Error("Route geometry invalid");
+  return out;
 }
 
+type RouteOpts = {
+  abortRef: { current: AbortController | null };
+  lastEndsRef: { current: { from: MapPoint; to: MapPoint } | null };
+  timerRef: { current: number | null };
+  debounceMs?: number;
+};
+
 /**
- * Draw a route polyline. Never blocks map render: shows a straight-line
- * fallback when there is no route yet (or after OSRM failure), then upgrades
- * to street geometry when the request succeeds. Driver moves debounce the
- * re-fetch and keep the previous polyline until the new one arrives.
+ * Draw a route polyline. Shows a straight-line fallback immediately, then
+ * upgrades to street geometry via /api/geo/directions. Debounced driver moves keep
+ * the prior street polyline until the new request settles.
  */
 function setRouteLine(
   handle: MapHandle,
   from: MapPoint | null,
   to: MapPoint | null,
-  opts: {
-    abortRef: { current: AbortController | null };
-    lastEndsRef: { current: { from: MapPoint; to: MapPoint } | null };
-    debounceMs?: number;
-  },
+  opts: RouteOpts,
 ): void {
-  const { abortRef, lastEndsRef, debounceMs = 0 } = opts;
+  const { abortRef, lastEndsRef, timerRef, debounceMs = 0 } = opts;
+
+  if (timerRef.current !== null) {
+    window.clearTimeout(timerRef.current);
+    timerRef.current = null;
+  }
 
   if (!from || !to) {
     abortRef.current?.abort();
@@ -145,60 +164,52 @@ function setRouteLine(
     !pointsMovedMeaningfully(lastEndsRef.current.from, from) &&
     !pointsMovedMeaningfully(lastEndsRef.current.to, to);
 
-  // Skip redundant OSRM work when endpoints have not moved meaningfully.
-  // Do not abort an in-flight request for the same ends.
-  if (endsUnchanged && handle.routeLine) {
+  // Keep a good OSRM polyline when endpoints have not moved meaningfully.
+  if (endsUnchanged && handle.routeLine && handle.routeIsOsrm) {
     return;
   }
 
-  abortRef.current?.abort();
-  abortRef.current = null;
-
-  // Immediate visible fallback only when nothing is drawn yet; otherwise keep
-  // the prior street route until the debounced OSRM response arrives.
-  if (!handle.routeLine) {
-    applyRouteLatLngs(handle, straightLatLngs(from, to));
+  // Visible fallback only when nothing is drawn yet, or we still only have a
+  // straight line for these ends. Never wipe a street route for a tiny nudge.
+  if (!handle.routeLine || !handle.routeIsOsrm) {
+    applyRouteLatLngs(handle, straightLatLngs(from, to), false);
   }
 
-  const controller = new AbortController();
-  abortRef.current = controller;
-
-  const run = async () => {
-    try {
-      const latlngs = await fetchOsrmLatLngs(from, to, controller.signal);
-      if (controller.signal.aborted) return;
-      // Map may have been torn down while the request was in flight.
-      if (!handle.map) return;
-      applyRouteLatLngs(handle, latlngs);
-      lastEndsRef.current = { from, to };
-    } catch (err) {
-      if (controller.signal.aborted) return;
-      // Network / OSRM failure: ensure a straight-line fallback is visible.
-      applyRouteLatLngs(handle, straightLatLngs(from, to));
-      lastEndsRef.current = { from, to };
-      if (process.env.NODE_ENV !== "production") {
-        console.warn("[DeliveryMap] OSRM route failed; using straight line", err);
+  const schedule = () => {
+    abortRef.current?.abort();
+    const controller = new AbortController();
+    abortRef.current = controller;
+    void (async () => {
+      try {
+        const latlngs = await fetchRouteLatLngs(from, to, controller.signal);
+        if (controller.signal.aborted) return;
+        applyRouteLatLngs(handle, latlngs, true);
+        lastEndsRef.current = { from, to };
+      } catch (err) {
+        if (controller.signal.aborted) return;
+        // Keep trying later — do not lock lastEndsRef on failure.
+        if (!handle.routeLine) {
+          applyRouteLatLngs(handle, straightLatLngs(from, to), false);
+        }
+        if (process.env.NODE_ENV !== "production") {
+          console.warn("[DeliveryMap] street route failed; using straight line", err);
+        }
       }
-    }
+    })();
   };
 
   if (debounceMs > 0) {
-    const timer = window.setTimeout(() => {
-      void run();
-    }, debounceMs);
-    controller.signal.addEventListener("abort", () => {
-      window.clearTimeout(timer);
-    });
+    timerRef.current = window.setTimeout(schedule, debounceMs);
   } else {
-    void run();
+    schedule();
   }
 }
 
 /**
  * Leaflet + OSM tiles. Client-only; invalidates size after mount so the
  * square still gets a real map. Draws a street-following route from the
- * driver (or shop before assignment) to the customer via OSRM, with a
- * straight-line fallback.
+ * driver (or shop before assignment) to the customer via OSRM (proxied),
+ * with a straight-line fallback.
  */
 export function DeliveryMap({
   store,
@@ -210,8 +221,16 @@ export function DeliveryMap({
   const hostRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<MapHandle | null>(null);
   const routeAbortRef = useRef<AbortController | null>(null);
+  const routeTimerRef = useRef<number | null>(null);
   const lastRouteEndsRef = useRef<{ from: MapPoint; to: MapPoint } | null>(null);
   const [error, setError] = useState<string | null>(null);
+
+  const storeLat = store.lat;
+  const storeLng = store.lng;
+  const customerLat = customer?.lat ?? null;
+  const customerLng = customer?.lng ?? null;
+  const driverLat = driver?.lat ?? null;
+  const driverLng = driver?.lng ?? null;
 
   useEffect(() => {
     const host = hostRef.current;
@@ -235,7 +254,7 @@ export function DeliveryMap({
         }).addTo(map);
 
         const markerRadius = compact ? 5 : 8;
-        const storeMarker = L.circleMarker([store.lat, store.lng], {
+        const storeMarker = L.circleMarker([storeLat, storeLng], {
           radius: markerRadius,
           color: "#1a1a1a",
           fillColor: "#ffffff",
@@ -246,8 +265,8 @@ export function DeliveryMap({
           .addTo(map);
 
         let customerMarker: import("leaflet").CircleMarker | null = null;
-        if (customer) {
-          customerMarker = L.circleMarker([customer.lat, customer.lng], {
+        if (customerLat !== null && customerLng !== null) {
+          customerMarker = L.circleMarker([customerLat, customerLng], {
             radius: markerRadius,
             color: "#0b3d91",
             fillColor: "#0b3d91",
@@ -258,38 +277,32 @@ export function DeliveryMap({
             .addTo(map);
         }
 
-        let driverMarker: import("leaflet").CircleMarker | null = null;
-        if (driver) {
-          driverMarker = L.circleMarker([driver.lat, driver.lng], {
-            radius: markerRadius,
-            color: "#8a1f11",
-            fillColor: "#c43c24",
-            fillOpacity: 1,
-            weight: 2,
-          })
-            .bindTooltip("Driver", { permanent: false })
-            .addTo(map);
-        }
-
         const handle: MapHandle = {
           map,
-          driverMarker,
+          driverMarker: null,
           customerMarker,
           storeMarker,
           routeLine: null,
+          routeIsOsrm: false,
           L,
         };
-        // Route from simulated driver (or shop before assignment) to destination.
-        // Non-blocking: straight line first, then OSRM upgrade.
-        setRouteLine(handle, driver ?? (customer ? store : null), customer, {
+
+        // Initial route from shop → customer; driver effect upgrades once GPS exists.
+        const to: MapPoint | null =
+          customerLat !== null && customerLng !== null
+            ? { lat: customerLat, lng: customerLng }
+            : null;
+        setRouteLine(handle, to ? { lat: storeLat, lng: storeLng } : null, to, {
           abortRef: routeAbortRef,
           lastEndsRef: lastRouteEndsRef,
+          timerRef: routeTimerRef,
           debounceMs: 0,
         });
 
-        const points: [number, number][] = [[store.lat, store.lng]];
-        if (customer) points.push([customer.lat, customer.lng]);
-        if (driver) points.push([driver.lat, driver.lng]);
+        const points: [number, number][] = [[storeLat, storeLng]];
+        if (customerLat !== null && customerLng !== null) {
+          points.push([customerLat, customerLng]);
+        }
         const padding = compact ? 8 : 36;
         if (points.length === 1) {
           map.setView(points[0], 14);
@@ -325,6 +338,10 @@ export function DeliveryMap({
 
     return () => {
       cancelled = true;
+      if (routeTimerRef.current !== null) {
+        window.clearTimeout(routeTimerRef.current);
+        routeTimerRef.current = null;
+      }
       routeAbortRef.current?.abort();
       routeAbortRef.current = null;
       lastRouteEndsRef.current = null;
@@ -334,32 +351,39 @@ export function DeliveryMap({
         mapRef.current = null;
       }
     };
-    // Recreate when destinations change; driver updates in the effect below.
+    // Driver marker/route updates in the effect below — do not recreate the map on GPS ticks.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [store.lat, store.lng, customer?.lat, customer?.lng, compact]);
+  }, [storeLat, storeLng, customerLat, customerLng, compact]);
 
   useEffect(() => {
     const current = mapRef.current;
     if (!current) return;
     const { L, map } = current;
-    if (!driver) {
+
+    if (driverLat === null || driverLng === null) {
       if (current.driverMarker) {
         map.removeLayer(current.driverMarker);
         current.driverMarker = null;
       }
-      setRouteLine(current, customer ? store : null, customer, {
+      const to =
+        customerLat !== null && customerLng !== null
+          ? { lat: customerLat, lng: customerLng }
+          : null;
+      setRouteLine(current, to ? { lat: storeLat, lng: storeLng } : null, to, {
         abortRef: routeAbortRef,
         lastEndsRef: lastRouteEndsRef,
+        timerRef: routeTimerRef,
         debounceMs: 0,
       });
       map.invalidateSize();
       return;
     }
+
     if (current.driverMarker) {
-      current.driverMarker.setLatLng([driver.lat, driver.lng]);
+      current.driverMarker.setLatLng([driverLat, driverLng]);
     } else {
-      current.driverMarker = L.circleMarker([driver.lat, driver.lng], {
-        radius: 9,
+      current.driverMarker = L.circleMarker([driverLat, driverLng], {
+        radius: compact ? 5 : 9,
         color: "#8a1f11",
         fillColor: "#c43c24",
         fillOpacity: 1,
@@ -368,14 +392,19 @@ export function DeliveryMap({
         .bindTooltip("Driver", { permanent: false })
         .addTo(map);
     }
-    // Debounce OSRM while the driver moves; marker updates stay immediate.
-    setRouteLine(current, driver, customer, {
+
+    const to =
+      customerLat !== null && customerLng !== null
+        ? { lat: customerLat, lng: customerLng }
+        : null;
+    setRouteLine(current, { lat: driverLat, lng: driverLng }, to, {
       abortRef: routeAbortRef,
       lastEndsRef: lastRouteEndsRef,
+      timerRef: routeTimerRef,
       debounceMs: ROUTE_DEBOUNCE_MS,
     });
     map.invalidateSize();
-  }, [driver?.lat, driver?.lng, driver, customer, store]);
+  }, [driverLat, driverLng, customerLat, customerLng, storeLat, storeLng, compact]);
 
   return (
     <div className={styles.mapWrap}>

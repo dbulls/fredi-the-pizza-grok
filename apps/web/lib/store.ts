@@ -975,13 +975,32 @@ function opsRequestInStore(orderId: string, body: unknown): { ok: true; wake: Pe
       error: `${label} is only the next step after ${required.replaceAll("_", " ")}.`,
     };
   }
+
+  // Advance locally so /ops updates on one click; Fredi is still woken to sync.
+  const data = load();
+  const live = data.orders.find((item) => item.id === orderId);
+  if (!live || live.status !== required) {
+    return {
+      ok: false,
+      status: 409,
+      error: "Order status changed. Refresh and try again.",
+    };
+  }
+  live.status = requestedStatus;
+  live.updatedAt = nowIso();
+  if (requestedStatus === "picked_up" && !live.pickedUpAt) {
+    live.pickedUpAt = live.updatedAt;
+  }
+  save(data);
+
   return { ok: true, wake: { event: "delivery.updated", requestedStatus } };
 }
 
 /**
  * Stores the outbound wake. A failed HTTP wake sets dispatch_failed when the
  * order is still in the status it had when the wake was sent.
- * A successful wake does not advance status and does not pick a driver.
+ * A successful wake does not pick a driver. Delivery accept / picked_up /
+ * delivered are already advanced by opsRequest before the wake runs.
  */
 export function recordWakeResult(input: WakeRecord): Promise<EventLogEntry> {
   return withStore(() => recordWakeResultInStore(input));
@@ -1154,6 +1173,21 @@ function applyStatus(data: StoreData, order: Order, payload: LooseStatus): Callb
       withReason("Rejected callback: status does not match the last request.", payload.reason),
     );
   }
+  // Ops may have already advanced this status before the wake; treat a match as success.
+  if (order.status === payload.status) {
+    if (payload.status === "picked_up" && !order.pickedUpAt) {
+      order.pickedUpAt = nowIso();
+      order.updatedAt = order.pickedUpAt;
+    }
+    appendCallback(data, {
+      orderId: order.id,
+      action: "status",
+      ok: true,
+      detail: withReason(`Status already ${payload.status}.`, payload.reason),
+    });
+    return { status: 200, body: { ok: true } };
+  }
+
   if (order.status !== STATUS_BEFORE[payload.status]) {
     return rejectCallback(
       data,
