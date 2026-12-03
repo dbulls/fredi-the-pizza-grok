@@ -9,6 +9,8 @@
   },
   "dependencies": {
     "leaflet": "^1.9.4",
+    "lucide-react": "^1.86.0",
+    "motion": "^14.14.0",
     "next": "15",
     "pg": "^8.23.1",
     "react": "19",

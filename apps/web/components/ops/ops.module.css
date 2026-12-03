@@ -1,11 +1,25 @@
 .page {
-  max-width: 72rem;
+  max-width: 76rem;
+  padding-top: 1.25rem;
+}
+
+.page h1 {
+  margin-bottom: 0.35rem;
 }
 
 .nav {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: 0.75rem 1.25rem;
+}
+
+.nav a {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-height: 2.75rem;
+  font-weight: 700;
 }
 
 .tableWrap {
@@ -22,19 +36,19 @@
 .orderTable td {
   text-align: left;
   vertical-align: top;
-  border-bottom: 1px solid #e5e5e5;
+  border-bottom: 1px solid var(--color-border);
   padding: 0.55rem 0.6rem;
 }
 
 .orderTable th {
-  font-weight: 600;
+  font-weight: 700;
 }
 
 .orderGrid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(16rem, 1fr));
-  gap: 0.75rem;
-  margin: 0.75rem 0 1.25rem;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 18rem), 1fr));
+  gap: 1rem;
+  margin: 0.85rem 0 1.4rem;
 }
 
 .orderGrid .card {
@@ -42,8 +56,8 @@
 }
 
 .cardMine {
-  border-color: #1a1a1a;
-  border-width: 2px;
+  border-color: var(--color-primary);
+  box-shadow: 0 0 0 2px var(--color-primary), var(--shadow);
 }
 
 .switch {
@@ -55,34 +69,40 @@
 
 .switchButton {
   font: inherit;
+  font-weight: 700;
   min-height: 2.75rem;
   padding: 0.45rem 1rem;
-  border: 1px solid #1a1a1a;
-  background: #ffffff;
-  color: #1a1a1a;
+  border: 1px solid var(--color-border);
+  border-radius: 999px;
+  background: var(--color-card);
+  color: var(--color-foreground);
   cursor: pointer;
 }
 
 .switchOn {
-  background: #1a1a1a;
-  color: #ffffff;
+  border-color: transparent;
+  background: var(--color-primary);
+  color: var(--color-on-primary);
 }
 
 .sectionTitle {
-  margin: 1.25rem 0 0.4rem;
-  font-size: 1.25rem;
-  font-weight: 600;
+  margin: 1.4rem 0 0.4rem;
+  font-size: clamp(1.6rem, 2vw, 2rem);
+  font-weight: 800;
+  letter-spacing: -0.04em;
+  line-height: 1.1;
 }
 
 .meta {
   margin: 0.25rem 0;
-  color: #444444;
-  font-size: 0.92rem;
+  color: var(--color-muted-foreground);
+  font-size: 0.95rem;
 }
 
 .error {
   margin: 0.75rem 0;
-  color: #8a1f1f;
+  color: var(--color-danger);
+  font-weight: 700;
 }
 
 .note {
@@ -101,19 +121,21 @@
 
 .drivers legend {
   padding: 0;
-  font-weight: 600;
+  font-weight: 700;
 }
 
 .driver {
-  border: 1px solid #cccccc;
+  border: 1px solid var(--color-border);
+  border-radius: 14px;
   padding: 0.55rem 0.7rem;
+  background: var(--color-card);
 }
 
 .driver label {
   display: flex;
   align-items: center;
   gap: 0.45rem;
-  font-weight: 600;
+  font-weight: 700;
 }
 
 .driverPick {
@@ -121,23 +143,52 @@
   align-items: center;
   gap: 0.6rem;
   margin: 0.5rem 0 0.25rem;
-  font-weight: 600;
+  font-weight: 700;
 }
 
 .select {
   font: inherit;
   width: 100%;
   min-height: 2.75rem;
-  padding: 0.35rem 0.5rem;
-  border: 1px solid #1a1a1a;
-  background: #ffffff;
-  color: #1a1a1a;
+  padding: 0.35rem 0.7rem;
+  border: 1px solid var(--color-border);
+  border-radius: 12px;
+  background: var(--color-card);
+  color: var(--color-foreground);
 }
 
 .card {
-  border: 1px solid #cccccc;
-  padding: 0.8rem 1rem;
+  overflow: hidden;
+  border: 1px solid transparent;
+  border-radius: var(--radius);
+  padding: 0 0 0.95rem;
   margin: 0.75rem 0;
+  background: var(--color-card);
+  box-shadow: var(--shadow);
+}
+
+.photoBanner {
+  display: block;
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+  background: #efe8df;
+}
+
+.photoBanner svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.cardHeader,
+.card > p,
+.card > .meta,
+.card > .guide,
+.card > .note,
+.card > .details,
+.card > .actions {
+  padding-left: 1rem;
+  padding-right: 1rem;
 }
 
 .cardHeader {
@@ -145,18 +196,24 @@
   justify-content: space-between;
   align-items: baseline;
   gap: 0.75rem;
+  margin-top: 0.85rem;
 }
 
 .cardTitle {
   margin: 0;
-  font-size: 1.1rem;
-  font-weight: 600;
+  font-size: 1.35rem;
+  font-weight: 800;
+  letter-spacing: -0.03em;
 }
 
 .status {
-  border: 1px solid #cccccc;
-  padding: 0.05rem 0.45rem;
-  font-size: 0.85rem;
+  border: 0;
+  border-radius: 999px;
+  padding: 0.2rem 0.65rem;
+  background: #ffe8e4;
+  color: var(--color-primary);
+  font-size: 0.875rem;
+  font-weight: 800;
   white-space: nowrap;
 }
 
@@ -174,6 +231,8 @@
 
 .price {
   white-space: nowrap;
+  color: var(--color-accent);
+  font-weight: 700;
 }
 
 .actions {
@@ -183,19 +242,38 @@
   margin-top: 0.75rem;
 }
 
-.button {
+.button,
+.primary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   font: inherit;
+  font-weight: 700;
   min-height: 2.75rem;
-  padding: 0.4rem 0.75rem;
-  border: 1px solid #1a1a1a;
-  background: #ffffff;
-  color: #1a1a1a;
+  padding: 0.45rem 0.95rem;
+  border: 1px solid var(--color-border);
+  border-radius: 999px;
+  background: var(--color-card);
+  color: var(--color-foreground);
   cursor: pointer;
+  scroll-margin-top: 5.5rem;
 }
 
-.button:disabled {
-  border-color: #bbbbbb;
-  color: #777777;
+.primary {
+  border-color: transparent;
+  background: var(--color-primary);
+  color: var(--color-on-primary);
+}
+
+.primary:hover:not(:disabled) {
+  background: var(--color-primary-press);
+}
+
+.button:disabled,
+.primary:disabled {
+  border-color: var(--color-border);
+  background: var(--color-muted);
+  color: var(--color-muted-foreground);
   cursor: not-allowed;
 }
 
@@ -211,24 +289,24 @@
 
 .logItem,
 .logFailed {
-  border-top: 1px solid #e5e5e5;
+  border-top: 1px solid var(--color-border);
   padding: 0.65rem 0;
 }
 
 .logFailed {
-  color: #8a1f1f;
+  color: var(--color-danger);
 }
 
 .logTop {
   display: flex;
   flex-wrap: wrap;
   gap: 0.35rem 0.8rem;
-  font-weight: 600;
+  font-weight: 700;
 }
 
 .cardChanged {
-  border-color: #1a1a1a;
-  border-left-width: 4px;
+  border-color: var(--color-primary);
+  box-shadow: inset 4px 0 0 var(--color-primary), var(--shadow);
 }
 
 .guide {
@@ -237,8 +315,8 @@
 
 .groupTitle {
   margin: 1rem 0 0.25rem;
-  font-size: 1rem;
-  font-weight: 600;
+  font-size: 1.15rem;
+  font-weight: 800;
 }
 
 .details {
@@ -247,15 +325,23 @@
 
 .details summary,
 .tuck summary {
+  min-height: 2.75rem;
+  display: flex;
+  align-items: center;
   cursor: pointer;
+  font-weight: 700;
 }
 
 .tuck {
   margin-top: 1.5rem;
+  padding: 0.4rem 1rem 0.8rem;
+  border-radius: var(--radius);
+  background: var(--color-card);
+  box-shadow: var(--shadow);
 }
 
 .weekDriver {
-  margin: 0.5rem 0;
+  margin: 0.65rem 0;
 }
 
 .driverHead,
@@ -267,26 +353,33 @@
   justify-content: space-between;
   text-align: left;
   font: inherit;
+  font-weight: 700;
   min-height: 2.75rem;
-  padding: 0.55rem 0.7rem;
-  border: 1px solid #1a1a1a;
+  padding: 0.65rem 0.85rem;
+  border: 1px solid var(--color-border);
+  border-radius: 14px;
   cursor: pointer;
 }
 
 .driverHead {
-  background: #ffffff;
-  color: #1a1a1a;
+  background: var(--color-card);
+  color: var(--color-foreground);
 }
 
 .driverHeadOpen {
-  background: #1a1a1a;
-  color: #ffffff;
+  border-color: transparent;
+  border-bottom-left-radius: 0;
+  border-bottom-right-radius: 0;
+  background: var(--color-primary);
+  color: var(--color-on-primary);
 }
 
 .editor {
-  border: 1px solid #cccccc;
+  border: 1px solid var(--color-border);
   border-top: 0;
-  padding: 0.7rem;
+  border-radius: 0 0 14px 14px;
+  padding: 0.85rem;
+  background: var(--color-card);
 }
 
 .days {
@@ -296,24 +389,26 @@
 
 .day,
 .dayToday {
-  border: 1px solid #cccccc;
+  border: 1px solid var(--color-border);
+  border-radius: 12px;
   padding: 0.55rem;
+  background: var(--color-background);
 }
 
 .dayToday {
-  border-color: #1a1a1a;
+  border-color: var(--color-primary);
 }
 
 .dayName {
   display: block;
-  font-weight: 600;
+  font-weight: 800;
   margin-bottom: 0.35rem;
 }
 
 .timeLabel {
   display: block;
   margin-top: 0.45rem;
-  font-size: 0.92rem;
+  font-size: 0.95rem;
 }
 
 .time {
@@ -322,10 +417,11 @@
   width: 100%;
   min-height: 2.75rem;
   margin-top: 0.2rem;
-  padding: 0.35rem 0.5rem;
-  border: 1px solid #1a1a1a;
-  background: #ffffff;
-  color: #1a1a1a;
+  padding: 0.35rem 0.55rem;
+  border: 1px solid var(--color-border);
+  border-radius: 12px;
+  background: var(--color-card);
+  color: var(--color-foreground);
 }
 
 .saveRow {
@@ -337,22 +433,29 @@
 
 .linkButton {
   font: inherit;
-  padding: 0;
+  font-weight: 700;
+  min-height: 2.75rem;
+  padding: 0 0.2rem;
   border: 0;
   background: transparent;
-  color: #0b3d91;
+  color: var(--color-primary);
   cursor: pointer;
   text-decoration: underline;
 }
 
 .login {
-  max-width: 22rem;
+  max-width: 24rem;
+  margin-top: 1rem;
+  padding: 1.15rem 1.2rem 1.3rem;
+  border-radius: var(--radius);
+  background: var(--color-card);
+  box-shadow: var(--shadow);
 }
 
 .login label {
   display: block;
   margin-top: 0.75rem;
-  font-weight: 600;
+  font-weight: 700;
 }
 
 .login input {
@@ -360,31 +463,55 @@
   display: block;
   width: 100%;
   min-height: 2.75rem;
-  margin-top: 0.2rem;
-  padding: 0.4rem 0.55rem;
-  border: 1px solid #1a1a1a;
-  background: #ffffff;
-  color: #1a1a1a;
+  margin-top: 0.35rem;
+  padding: 0.45rem 0.7rem;
+  border: 1px solid var(--color-border);
+  border-radius: 12px;
+  background: var(--color-card);
+  color: var(--color-foreground);
 }
 
 .login button {
   font: inherit;
+  font-weight: 700;
   margin-top: 1rem;
   min-height: 2.75rem;
-  padding: 0.45rem 1rem;
-  border: 1px solid #1a1a1a;
-  background: #1a1a1a;
-  color: #ffffff;
+  padding: 0.45rem 1.15rem;
+  border: 0;
+  border-radius: 999px;
+  background: var(--color-primary);
+  color: var(--color-on-primary);
   cursor: pointer;
 }
 
+.login button:hover:not(:disabled) {
+  background: var(--color-primary-press);
+}
+
 .login button:disabled {
-  cursor: default;
+  cursor: not-allowed;
   opacity: 0.6;
 }
 
 @media (min-width: 900px) {
   .days {
     grid-template-columns: repeat(7, minmax(0, 1fr));
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .button,
+  .primary,
+  .switchButton,
+  .photoBanner svg,
+  .login button {
+    transition:
+      transform 200ms ease,
+      background-color 180ms ease,
+      box-shadow 200ms ease;
+  }
+
+  .card:hover .photoBanner svg {
+    transform: scale(1.04);
   }
 }

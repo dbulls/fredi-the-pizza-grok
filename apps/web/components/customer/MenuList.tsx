@@ -1,7 +1,10 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { Minus, Plus } from "lucide-react";
+import { motion, useReducedMotion } from "motion/react";
 import type { MenuItem, MenuTopping } from "@/lib/types";
+import { FoodPhoto } from "@/components/FoodPhoto";
 import {
   TOPPING_AMOUNTS,
   amountPrice,
@@ -37,6 +40,7 @@ const AMOUNT_NAME: Record<ToppingAmount, string> = {
 
 export function MenuList({ menu, onAdd }: MenuListProps) {
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const reduceMotion = useReducedMotion();
 
   if (menu.length === 0) {
     return <p>The menu is empty.</p>;
@@ -57,16 +61,19 @@ export function MenuList({ menu, onAdd }: MenuListProps) {
         <section key={group.title}>
           <h3 className={styles.groupTitle}>{group.title}</h3>
           <div className={styles.menuGrid}>
-            {group.items.map((item) => {
+            {group.items.map((item, index) => {
               const selected = item.id === selectedId;
               return (
-                <article
+                <motion.article
                   key={item.id}
                   className={selected ? styles.selectedItem : styles.menuItem}
+                  initial={reduceMotion ? false : { opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  transition={{ duration: 0.28, delay: Math.min(index, 8) * 0.04 }}
                 >
                   <MenuTile item={item} selected={selected} onSelect={() => select(item.id)} />
                   {selected ? <ItemEditor key={item.id} item={item} onAdd={onAdd} /> : null}
-                </article>
+                </motion.article>
               );
             })}
           </div>
@@ -86,20 +93,27 @@ function MenuTile({
   onSelect: () => void;
 }) {
   const from = item.sizes.reduce((lowest, entry) => Math.min(lowest, entry.price), Infinity);
+  const reduceMotion = useReducedMotion();
   return (
-    <button
+    <motion.button
       type="button"
       className={styles.tile}
       aria-pressed={selected}
       aria-expanded={selected}
+      whileTap={reduceMotion ? undefined : { scale: 0.99 }}
       onClick={onSelect}
     >
-      <span className={styles.cardHead}>
-        <span className={styles.cardTitle}>{item.name}</span>
-        {Number.isFinite(from) ? <span className={styles.muted}>From {formatDollars(from)}</span> : null}
+      <span className={styles.photoFrame}>
+        <FoodPhoto itemId={item.id} />
       </span>
-      <span className={styles.tileDescription}>{item.description}</span>
-    </button>
+      <span className={styles.tileBody}>
+        <span className={styles.cardHead}>
+          <span className={styles.cardTitle}>{item.name}</span>
+          {Number.isFinite(from) ? <span className={styles.price}>From {formatDollars(from)}</span> : null}
+        </span>
+        <span className={styles.tileDescription}>{item.description}</span>
+      </span>
+    </motion.button>
   );
 }
 
@@ -117,6 +131,7 @@ function ItemEditor({ item, onAdd }: { item: MenuItem; onAdd: MenuListProps["onA
     };
   }, []);
 
+  const reduceMotion = useReducedMotion();
   const size = item.sizes.find((entry) => entry.id === sizeId);
   const toppingIds = choiceIds(item.toppings, amounts);
   const toppingTotal = pricedToppings(item.toppings, toppingIds);
@@ -136,7 +151,14 @@ function ItemEditor({ item, onAdd }: { item: MenuItem; onAdd: MenuListProps["onA
   }
 
   return (
-    <div className={styles.editor} role="region" aria-label={`Customize ${item.name}`}>
+    <motion.div
+      className={styles.editor}
+      role="region"
+      aria-label={`Customize ${item.name}`}
+      initial={reduceMotion ? false : { opacity: 0, y: 8 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.28 }}
+    >
       {item.sizes.length > 1 ? (
         <fieldset className={styles.fieldset}>
           <legend>Size</legend>
@@ -211,7 +233,7 @@ function ItemEditor({ item, onAdd }: { item: MenuItem; onAdd: MenuListProps["onA
             disabled={quantity <= 1}
             onClick={() => setQuantity((current) => Math.max(1, current - 1))}
           >
-            -
+            <Minus aria-hidden="true" size={18} />
           </button>
           <span>{quantity}</span>
           <button
@@ -220,15 +242,20 @@ function ItemEditor({ item, onAdd }: { item: MenuItem; onAdd: MenuListProps["onA
             aria-label={`Increase quantity of ${item.name}`}
             onClick={() => setQuantity((current) => current + 1)}
           >
-            +
+            <Plus aria-hidden="true" size={18} />
           </button>
         </div>
-        <button type="button" className={styles.button} disabled={!size} onClick={add}>
+        <button
+          type="button"
+          className={added ? `${styles.button} ${styles.submit} ${styles.added}` : `${styles.button} ${styles.submit}`}
+          disabled={!size}
+          onClick={add}
+        >
           {added ? "Added" : "Add to cart"}
         </button>
         {size ? <span>{formatDollars(each)} each</span> : null}
       </div>
-    </div>
+    </motion.div>
   );
 }
 

@@ -81,8 +81,8 @@ export function CheckoutForm({
         </label>
         {fulfillment === "delivery" ? (
           <div className={styles.field}>
-            <span>Delivery address</span>
-            <AddressSearch value={address} disabled={submitting} onChange={onAddress} />
+            <label htmlFor="delivery-address">Delivery address</label>
+            <AddressSearch id="delivery-address" value={address} disabled={submitting} onChange={onAddress} />
           </div>
         ) : (
           <p className={styles.muted}>Pickup at 1225 Geddes Ave, Ann Arbor, MI 48109.</p>

@@ -135,7 +135,7 @@ export function WeekSchedule({
                 </div>
                 {problem ? <p className={styles.error}>{problem}</p> : null}
                 <div className={styles.saveRow}>
-                  <button type="submit" className={styles.button} disabled={!dirty || Boolean(problem) || busy}>
+                  <button type="submit" className={`${styles.button} ${styles.primary}`} disabled={!dirty || Boolean(problem) || busy}>
                     {busy ? "Saving..." : `Save ${driver.name}'s week`}
                   </button>
                   <button

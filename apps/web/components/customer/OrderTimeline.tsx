@@ -56,7 +56,7 @@ export function OrderTimeline({ order, events, fallbackDetail }: OrderTimelinePr
       >
         <div
           className={failed ? `${styles.fill} ${styles.fillFailed}` : styles.fill}
-          style={{ width: `${percent}%` }}
+          style={{ transform: `scaleX(${percent / 100})` }}
         />
       </div>
       <ol className={styles.trackerSteps} aria-hidden="true">

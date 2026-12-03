@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import type { FormEvent } from "react";
 import Link from "next/link";
+import { Store } from "lucide-react";
 import { CompanyPanel } from "./CompanyPanel";
 import { EventLog } from "./EventLog";
 import { StaffBoard } from "./StaffBoard";
@@ -49,7 +50,10 @@ export function OpsScreen() {
       <h1>Ops</h1>
       <p>Choose a driver, then work the open orders.</p>
       <p className={styles.nav}>
-        <Link href="/">Customer page</Link>
+        <Link href="/">
+          <Store aria-hidden="true" size={18} />
+          Customer page
+        </Link>
         <button
           type="button"
           className={styles.linkButton}

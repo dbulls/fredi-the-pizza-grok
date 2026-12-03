@@ -1,3 +1,6 @@
+"use client";
+
+import { motion, useReducedMotion } from "motion/react";
 import {
   DRIVER_NAMES,
   type AvailableDriver,
@@ -141,30 +144,37 @@ function OrderGrid({
   onEvent: (order: Order, event: OpsOrderEvent) => void;
   onRetry: (order: Order) => void;
 }) {
+  const reduceMotion = useReducedMotion();
   if (orders.length === 0) return <p>{emptyLabel}</p>;
   return (
     <div className={styles.orderGrid}>
-      {orders.map((order) => {
+      {orders.map((order, index) => {
         const at = changedAt[order.id];
         const changed = at !== undefined && Date.now() - at < HIGHLIGHT_MS;
         const mine = order.driverId === selectedDriver;
         return (
-          <OrderCard
+          <motion.div
             key={order.id}
-            order={order}
-            guidance={guidance(order, mine ? "driver" : "company")}
-            changed={changed}
-            note={visibleHold(order, events, holds[order.id])}
-            className={mine ? styles.cardMine : undefined}
+            initial={reduceMotion ? false : { opacity: 0, y: 16, scale: 0.96 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            transition={{ duration: 0.4, delay: Math.min(index, 8) * 0.06, ease: [0.22, 1.15, 0.36, 1] }}
           >
-            <OrderActions
+            <OrderCard
               order={order}
-              mine={mine}
-              busyKey={busyKey}
-              onEvent={onEvent}
-              onRetry={onRetry}
-            />
-          </OrderCard>
+              guidance={guidance(order, mine ? "driver" : "company")}
+              changed={changed}
+              note={visibleHold(order, events, holds[order.id])}
+              className={mine ? styles.cardMine : undefined}
+            >
+              <OrderActions
+                order={order}
+                mine={mine}
+                busyKey={busyKey}
+                onEvent={onEvent}
+                onRetry={onRetry}
+              />
+            </OrderCard>
+          </motion.div>
         );
       })}
     </div>
@@ -196,7 +206,7 @@ function OrderActions({
             <button
               key={button.action}
               type="button"
-              className={styles.button}
+              className={next === button.action ? `${styles.button} ${styles.primary}` : styles.button}
               disabled={busy || next !== button.action}
               title={
                 next === button.action

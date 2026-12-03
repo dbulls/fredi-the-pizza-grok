@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { FoodPhoto } from "@/components/FoodPhoto";
 import type { Order } from "@/lib/types";
 import { formatWhen, itemSummary, money, orderTotal, statusLabel } from "./format";
 import styles from "./ops.module.css";
@@ -19,8 +20,14 @@ export function OrderCard({
   children?: ReactNode;
 }) {
   const tone = [styles.card, changed ? styles.cardChanged : "", className ?? ""].filter(Boolean).join(" ");
+  const lead = order.items[0];
   return (
     <article className={tone}>
+      {lead ? (
+        <span className={styles.photoBanner}>
+          <FoodPhoto itemId={lead.menuItemId} />
+        </span>
+      ) : null}
       <div className={styles.cardHeader}>
         <h3 className={styles.cardTitle}>{order.customer}</h3>
         <span className={styles.status}>{statusLabel(order.status)}</span>
