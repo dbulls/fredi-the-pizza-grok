@@ -97,51 +97,39 @@ export function OrderTracker({ order, fallbackDetail }: OrderTrackerProps) {
       data-map={showMap ? "1" : "0"}
       data-collapsed={open ? "0" : "1"}
     >
-      <div className={styles.trackerTop}>
-        <div className={styles.trackerHead}>
-          <div>
-            <h2 className={styles.heading}>Your order</h2>
-            <p className={`${styles.muted} ${styles.orderId}`}>
-              Order <strong>{order.orderNumber || order.id}</strong>
-              {" · "}
-              {fulfillment === "pickup" ? "Pickup" : "Delivery"}
-            </p>
-          </div>
-          <div className={styles.trackerHeadActions}>
-            <p className={styles.etaBadge}>{order.etaLabel ?? caption}</p>
-            <button
-              type="button"
-              className={styles.button}
-              aria-expanded={open}
-              aria-controls={panelId}
-              onClick={toggle}
-            >
-              {open ? "Collapse" : "Expand"}
-            </button>
-          </div>
+      <div className={styles.trackerHead}>
+        <div>
+          <h2 className={styles.heading}>Your order</h2>
+          <p className={`${styles.muted} ${styles.orderId}`}>
+            Order <strong>{order.orderNumber || order.id}</strong>
+            {" · "}
+            {fulfillment === "pickup" ? "Pickup" : "Delivery"}
+          </p>
         </div>
-        {showMap ? (
-          <div className={styles.trackerMap}>
-            <DeliveryMap
-              compact
-              title={fulfillment === "pickup" ? "Shop" : "Map"}
-              store={{ lat: store.lat, lng: store.lng }}
-              customer={fulfillment === "delivery" ? customer : null}
-              driver={order.driverLocation ?? null}
-            />
-          </div>
-        ) : null}
+        <div className={styles.trackerHeadActions}>
+          <p className={styles.etaBadge}>{order.etaLabel ?? caption}</p>
+          <button
+            type="button"
+            className={styles.button}
+            aria-expanded={open}
+            aria-controls={panelId}
+            onClick={toggle}
+          >
+            {open ? "Collapse" : "Expand"}
+          </button>
+        </div>
       </div>
 
-      {!open ? (
-        <p className={styles.muted}>
-          {caption}
-          {typeof order.cookEtaMinutes === "number" && order.cookEtaMinutes > 0
-            ? ` · Cook ETA ~${order.cookEtaMinutes} min`
-            : ""}
-        </p>
-      ) : (
-        <div id={panelId} className={styles.trackerBody}>
+      <div className={styles.trackerSplit}>
+        {!open ? (
+          <p className={styles.muted}>
+            {caption}
+            {typeof order.cookEtaMinutes === "number" && order.cookEtaMinutes > 0
+              ? ` · Cook ETA ~${order.cookEtaMinutes} min`
+              : ""}
+          </p>
+        ) : (
+          <div id={panelId} className={styles.trackerBody}>
           <p>{itemSummary(order)}</p>
           <p>{fulfillment === "pickup" ? "Pickup at the shop" : order.address}</p>
           {order.notes ? <p>Notes: {order.notes}</p> : null}
@@ -168,6 +156,23 @@ export function OrderTracker({ order, fallbackDetail }: OrderTrackerProps) {
             </p>
           ) : null}
           {order.driverId ? <p>Driver: {order.driverId}</p> : null}
+        </div>
+        )}
+        {showMap ? (
+          <div className={styles.trackerMap}>
+            <DeliveryMap
+              compact
+              title={fulfillment === "pickup" ? "Shop" : "Map"}
+              store={{ lat: store.lat, lng: store.lng }}
+              customer={fulfillment === "delivery" ? customer : null}
+              driver={order.driverLocation ?? null}
+            />
+          </div>
+        ) : null}
+      </div>
+
+      {open ? (
+        <div className={styles.trackerProgress}>
           <div
             className={styles.track}
             role="progressbar"
@@ -199,7 +204,7 @@ export function OrderTracker({ order, fallbackDetail }: OrderTrackerProps) {
             })}
           </ol>
         </div>
-      )}
+      ) : null}
     </section>
   );
 }
