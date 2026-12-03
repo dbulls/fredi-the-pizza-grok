@@ -127,9 +127,14 @@ export function simulateDriverLocation(order: Order, now = Date.now()): LatLng |
   return lerpLatLng(STORE_LOCATION, dest, t);
 }
 
+/**
+ * Live travel ETA only after pickup, from remaining driver→customer distance.
+ * Not a wall-clock countdown of the original estimate.
+ */
 export function travelEtaMinutesFor(order: Order, now = Date.now()): number | null {
   if (order.fulfillment === "pickup") return null;
   if (order.status === "delivered") return 0;
+  // Before pickup the driver has not left — do not start/count down travel ETA.
   if (order.status !== "picked_up") return null;
   const dest = customerPoint(order);
   const driver = simulateDriverLocation(order, now);
@@ -164,15 +169,19 @@ function etaLabel(
   if (status === "delivered") {
     return fulfillment === "pickup" ? "Ready and picked up." : "Delivered.";
   }
-  if (status === "picked_up" && travel !== null) {
+  // After pickup: ETA is remaining distance from driver to customer — nothing else.
+  if (status === "picked_up") {
+    if (travel === null) return "On the way.";
     if (travel <= 0) return "Arriving now.";
     return `About ${travel} min away.`;
   }
+  // Before pickup: never a minute countdown. Status only (cook hints stay separate).
   if (cook <= 0) {
     return fulfillment === "pickup" ? "Ready for pickup." : "Ready — waiting on the driver.";
   }
-  if (fulfillment === "pickup") {
-    return `Ready for pickup in about ${cook} min.`;
-  }
-  return `Ready in about ${cook} min.`;
+  if (fulfillment === "pickup") return "Preparing for pickup";
+  if (status === "accepted" || status === "assigned") return "Preparing";
+  if (status === "waiting") return "Waiting on a driver";
+  if (status === "dispatch_failed") return "Needs attention";
+  return "Preparing";
 }
