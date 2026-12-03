@@ -84,7 +84,8 @@ All application code is in `apps/web` (Next.js, port 3000).
 - `lib/store.ts` — memory plus `data/store.json`
 - `lib/fredi.ts` — outbound wake and callback auth
 - `lib/types.ts` — shared types
-- `lib/geo.ts` — store address, Nominatim geocode, 15-mile delivery check
+- `lib/geo.ts` — store address, Nominatim geocode, Photon autocomplete, 15-mile delivery check
+- `app/api/geo/suggest/route.ts` — debounced address suggestions for checkout
 - `lib/tracking.ts` — queue-aware cook ETA and simulated driver GPS
 - `components/customer/` — customer UI
 - `components/ops/` — ops UI

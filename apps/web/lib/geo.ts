@@ -236,6 +236,115 @@ export async function validateDeliveryAddress(
   return { ok: true, point: found.point, miles };
 }
 
+export type AddressSuggestion = {
+  id: string;
+  label: string;
+  lat: number;
+  lng: number;
+};
+
+type SuggestCacheEntry = { at: number; suggestions: AddressSuggestion[] };
+
+const suggestCache = new Map<string, SuggestCacheEntry>();
+const SUGGEST_TTL_MS = 10 * 60 * 1000;
+let lastPhotonAt = 0;
+
+/**
+ * Free OSM autocomplete via Photon (komoot). Biased toward the shop.
+ * Prefer street-level hits with a house number when available.
+ */
+export async function suggestAddresses(query: string): Promise<AddressSuggestion[]> {
+  const trimmed = query.trim().replace(/\s+/g, " ");
+  if (trimmed.length < 3) return [];
+
+  const key = normalizeAddress(trimmed);
+  const cached = suggestCache.get(key);
+  if (cached && Date.now() - cached.at < SUGGEST_TTL_MS) {
+    return cached.suggestions;
+  }
+
+  const wait = Math.max(0, 350 - (Date.now() - lastPhotonAt));
+  if (wait > 0) await sleep(wait);
+  lastPhotonAt = Date.now();
+
+  const url = new URL("https://photon.komoot.io/api/");
+  url.searchParams.set("q", trimmed);
+  url.searchParams.set("limit", "6");
+  url.searchParams.set("lang", "en");
+  url.searchParams.set("lat", String(STORE_LOCATION.lat));
+  url.searchParams.set("lon", String(STORE_LOCATION.lng));
+
+  try {
+    const response = await fetch(url, {
+      headers: {
+        Accept: "application/json",
+        "User-Agent": "FrediPizzaGrok/1.0 (local pizza shop demo; contact: shop@localhost)",
+      },
+      cache: "no-store",
+      signal: AbortSignal.timeout(8000),
+    });
+    if (!response.ok) return [];
+    const payload: unknown = await response.json();
+    if (!isRecord(payload) || !Array.isArray(payload.features)) return [];
+
+    const suggestions: AddressSuggestion[] = [];
+    for (const feature of payload.features) {
+      if (!isRecord(feature)) continue;
+      const geometry = isRecord(feature.geometry) ? feature.geometry : null;
+      const properties = isRecord(feature.properties) ? feature.properties : null;
+      if (!geometry || !properties || !Array.isArray(geometry.coordinates)) continue;
+      const lng = Number(geometry.coordinates[0]);
+      const lat = Number(geometry.coordinates[1]);
+      if (!Number.isFinite(lat) || !Number.isFinite(lng)) continue;
+
+      const label = formatPhotonLabel(properties);
+      if (!label) continue;
+      // Prefer deliverable street hits; skip bare city/state rows.
+      const type = typeof properties.type === "string" ? properties.type : "";
+      if (VAGUE_PLACE_TYPES.has(type) && typeof properties.housenumber !== "string") {
+        continue;
+      }
+
+      const osmId = properties.osm_id;
+      const osmType = typeof properties.osm_type === "string" ? properties.osm_type : "x";
+      suggestions.push({
+        id: `${osmType}-${String(osmId ?? `${lat},${lng}`)}`,
+        label,
+        lat,
+        lng,
+      });
+    }
+
+    // House-numbered suggestions first.
+    suggestions.sort((a, b) => Number(/^\d/.test(b.label)) - Number(/^\d/.test(a.label)));
+    const limited = suggestions.slice(0, 5);
+    suggestCache.set(key, { at: Date.now(), suggestions: limited });
+    return limited;
+  } catch {
+    return [];
+  }
+}
+
+function formatPhotonLabel(properties: Record<string, unknown>): string | null {
+  const house = str(properties.housenumber);
+  const street = str(properties.street) || str(properties.name);
+  const city = str(properties.city) || str(properties.town) || str(properties.village) || str(properties.municipality);
+  const state = str(properties.state);
+  const postcode = str(properties.postcode);
+
+  const line1 = [house, street].filter(Boolean).join(" ").trim();
+  if (!line1 && !city) return null;
+
+  const locality = [city, state].filter(Boolean).join(", ");
+  const parts = [line1 || str(properties.name), locality, postcode].filter(Boolean);
+  const label = parts.join(", ").replace(/\s+,/g, ",").trim();
+  return label.length >= 8 ? label : null;
+}
+
+function str(value: unknown): string {
+  return typeof value === "string" ? value.trim() : "";
+}
+
 function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }

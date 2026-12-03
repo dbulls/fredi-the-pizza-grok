@@ -2,6 +2,7 @@
 
 import type { FormEvent } from "react";
 import type { Fulfillment } from "@/lib/types";
+import { AddressSearch } from "./AddressSearch";
 import styles from "./customer.module.css";
 
 type CheckoutFormProps = {
@@ -39,8 +40,8 @@ export function CheckoutForm({
     <section className={styles.section}>
       <h2 className={styles.heading}>Checkout</h2>
       <p className={styles.muted}>
-        Delivery within 15 miles of 1225 Geddes Ave, or pick up at the shop. Delivery needs a
-        verifiable street address (number, street, city, ZIP).
+        Delivery within 15 miles of 1225 Geddes Ave, or pick up at the shop. Search for a street
+        address, then pick a suggestion — we still verify it before the order goes through.
       </p>
       <form onSubmit={onSubmit}>
         <fieldset className={styles.fieldset}>
@@ -79,19 +80,10 @@ export function CheckoutForm({
           />
         </label>
         {fulfillment === "delivery" ? (
-          <label className={styles.field}>
-            Delivery address
-            <input
-              className={styles.input}
-              name="address"
-              autoComplete="street-address"
-              value={address}
-              required
-              minLength={12}
-              placeholder="500 S State St, Ann Arbor, MI 48109"
-              onChange={(event) => onAddress(event.target.value)}
-            />
-          </label>
+          <div className={styles.field}>
+            <span>Delivery address</span>
+            <AddressSearch value={address} disabled={submitting} onChange={onAddress} />
+          </div>
         ) : (
           <p className={styles.muted}>Pickup at 1225 Geddes Ave, Ann Arbor, MI 48109.</p>
         )}
