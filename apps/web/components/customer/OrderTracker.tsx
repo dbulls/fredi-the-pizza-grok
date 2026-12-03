@@ -166,7 +166,7 @@ export function OrderTracker({ order, fallbackDetail, sticky = false }: OrderTra
           >
             <div
               className={failed ? `${styles.fill} ${styles.fillFailed}` : styles.fill}
-              style={{ width: `${percent}%` }}
+              style={{ transform: `scaleX(${percent / 100})` }}
             />
           </div>
           <ol className={styles.trackerSteps} aria-hidden="true">

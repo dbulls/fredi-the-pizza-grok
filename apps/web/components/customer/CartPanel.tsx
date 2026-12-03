@@ -1,5 +1,8 @@
 "use client";
 
+import { Minus, Plus, ShoppingBag } from "lucide-react";
+import { motion, useReducedMotion } from "motion/react";
+import { FoodPhoto } from "@/components/FoodPhoto";
 import type { CartLine } from "./model";
 import { cartTotal, formatDollars, lineTotal } from "./model";
 import styles from "./customer.module.css";
@@ -13,24 +16,34 @@ type CartPanelProps = {
 };
 
 export function CartPanel({ lines, checkoutOpen, onQuantity, onRemove, onPlace }: CartPanelProps) {
+  const reduceMotion = useReducedMotion();
   return (
     <section className={styles.section}>
-      <h2 className={styles.heading}>Cart</h2>
+      <h2 className={styles.heading}>
+        <ShoppingBag aria-hidden="true" size={28} /> Cart
+      </h2>
       {lines.length === 0 ? (
         <p>Your cart is empty.</p>
       ) : (
         <div>
           {lines.map((line) => (
             <article key={line.key} className={styles.card}>
-              <h3 className={styles.cardTitle}>
-                {line.sizeName} {line.name}
-              </h3>
-              <p className={styles.muted}>
-                {line.toppings.length > 0
-                  ? line.toppings.map((topping) => topping.name).join(", ")
-                  : "No toppings"}
-              </p>
-              <p>{formatDollars(line.unitPrice)} each</p>
+              <div className={styles.cartLine}>
+                <span className={styles.cartPhoto}>
+                  <FoodPhoto itemId={line.menuItemId} />
+                </span>
+                <div>
+                  <h3 className={styles.cardTitle}>
+                    {line.sizeName} {line.name}
+                  </h3>
+                  <p className={styles.muted}>
+                    {line.toppings.length > 0
+                      ? line.toppings.map((topping) => topping.name).join(", ")
+                      : "No toppings"}
+                  </p>
+                  <p>{formatDollars(line.unitPrice)} each</p>
+                </div>
+              </div>
               <div className={styles.row}>
                 <button
                   type="button"
@@ -39,7 +52,7 @@ export function CartPanel({ lines, checkoutOpen, onQuantity, onRemove, onPlace }
                   disabled={line.quantity <= 1}
                   onClick={() => onQuantity(line.key, line.quantity - 1)}
                 >
-                  -
+                  <Minus aria-hidden="true" size={18} />
                 </button>
                 <label className={styles.row}>
                   Quantity
@@ -61,7 +74,7 @@ export function CartPanel({ lines, checkoutOpen, onQuantity, onRemove, onPlace }
                   aria-label={`Increase quantity of ${line.sizeName} ${line.name}`}
                   onClick={() => onQuantity(line.key, line.quantity + 1)}
                 >
-                  +
+                  <Plus aria-hidden="true" size={18} />
                 </button>
                 <button
                   type="button"
@@ -74,11 +87,18 @@ export function CartPanel({ lines, checkoutOpen, onQuantity, onRemove, onPlace }
               </div>
             </article>
           ))}
-          <p className={styles.total}>Total {formatDollars(cartTotal(lines))}</p>
+          <p className={styles.total} aria-live="polite">
+            Total {formatDollars(cartTotal(lines))}
+          </p>
           {checkoutOpen ? null : (
-            <button type="button" className={`${styles.button} ${styles.submit}`} onClick={onPlace}>
+            <motion.button
+              type="button"
+              className={`${styles.button} ${styles.submit}`}
+              whileTap={reduceMotion ? undefined : { scale: 0.98 }}
+              onClick={onPlace}
+            >
               Place order
-            </button>
+            </motion.button>
           )}
         </div>
       )}

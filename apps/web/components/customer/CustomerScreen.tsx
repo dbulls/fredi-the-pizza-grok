@@ -1,5 +1,6 @@
 "use client";
 
+import { Search } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import { looksLikeStreetAddress } from "@/lib/geo";
@@ -395,6 +396,7 @@ export function CustomerScreen() {
                 />
               </label>
               <button type="submit" className={styles.button} disabled={lookingUp || !lookupNumber.trim()}>
+                <Search aria-hidden="true" size={18} />
                 {lookingUp ? "Looking…" : "Look up"}
               </button>
             </form>
@@ -405,7 +407,7 @@ export function CustomerScreen() {
             ) : null}
           </section>
 
-          <section className={styles.section}>
+          <section className={styles.section} aria-busy={menu === null && !loadError}>
             <h2 className={styles.heading}>Menu</h2>
             <p className={styles.muted}>Choose an item to set the size and toppings.</p>
             {loadError ? (

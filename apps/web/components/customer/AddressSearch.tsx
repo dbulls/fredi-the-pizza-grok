@@ -8,12 +8,13 @@ import styles from "./customer.module.css";
 const DEBOUNCE_MS = 400;
 
 type AddressSearchProps = {
+  id?: string;
   value: string;
   disabled?: boolean;
   onChange: (value: string) => void;
 };
 
-export function AddressSearch({ value, disabled = false, onChange }: AddressSearchProps) {
+export function AddressSearch({ id, value, disabled = false, onChange }: AddressSearchProps) {
   const listId = useId();
   const rootRef = useRef<HTMLDivElement | null>(null);
   const [open, setOpen] = useState(false);
@@ -104,6 +105,7 @@ export function AddressSearch({ value, disabled = false, onChange }: AddressSear
   return (
     <div className={styles.addressSearch} ref={rootRef}>
       <input
+        id={id}
         className={styles.input}
         name="address"
         role="combobox"
