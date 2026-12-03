@@ -22,6 +22,8 @@ import styles from "./customer.module.css";
 
 const POLL_MS = 2000;
 const ACTIVE_ORDER_STORAGE_KEY = "fredi-customer-order";
+/** Drop the sticky tracker / localStorage restore this long after delivered. */
+const DELIVERED_CLEAR_MS = 5 * 60 * 1000;
 
 type OrderAccess = { id: string; token: string; orderNumber?: string };
 type TrackedOrder = Order & TrackingFields;
@@ -44,6 +46,17 @@ export function CustomerScreen() {
   const [lookupError, setLookupError] = useState<string | null>(null);
   const [lookingUp, setLookingUp] = useState(false);
   const requestSeq = useRef(0);
+
+  const clearTrackedOrder = useCallback(() => {
+    setAccess(null);
+    setPlacedOrder(null);
+    try {
+      localStorage.removeItem(ACTIVE_ORDER_STORAGE_KEY);
+      sessionStorage.removeItem(ACTIVE_ORDER_STORAGE_KEY);
+    } catch {
+      // Tracker still clears in this view.
+    }
+  }, []);
 
   const loadMenu = useCallback(async () => {
     const seq = ++requestSeq.current;
@@ -74,6 +87,10 @@ export function CustomerScreen() {
       if (!response.ok) return;
       const order = readTrackingOrder(payload);
       const detail = readStatusDetail(payload);
+      if (order && shouldClearDelivered(order)) {
+        clearTrackedOrder();
+        return;
+      }
       if (order) {
         setPlacedOrder(order);
         if (order.orderNumber) {
@@ -90,7 +107,7 @@ export function CustomerScreen() {
     } catch {
       // The last status stays on screen until the next poll.
     }
-  }, []);
+  }, [clearTrackedOrder]);
 
   useEffect(() => {
     void loadMenu();
@@ -109,16 +126,38 @@ export function CustomerScreen() {
             `/api/orders/track?number=${encodeURIComponent(saved.orderNumber)}`,
             { cache: "no-store" },
           );
-          if (!response.ok) return;
+          if (!response.ok) {
+            clearTrackedOrder();
+            return;
+          }
           const payload = await readJson(response);
           const order = readTrackingOrder(payload);
-          if (order) setPlacedOrder(order);
+          if (!order || shouldClearDelivered(order)) {
+            clearTrackedOrder();
+            return;
+          }
+          setPlacedOrder(order);
         } catch {
           // Leave the menu visible if restore fails.
         }
       })();
     }
-  }, []);
+  }, [clearTrackedOrder]);
+
+  // After delivered, keep the tracker briefly, then clear it and localStorage.
+  useEffect(() => {
+    if (!placedOrder || placedOrder.status !== "delivered") return;
+    if (shouldClearDelivered(placedOrder)) {
+      clearTrackedOrder();
+      return;
+    }
+    const deliveredAt = Date.parse(placedOrder.updatedAt);
+    const remaining = Math.max(0, DELIVERED_CLEAR_MS - (Date.now() - deliveredAt));
+    const timer = window.setTimeout(() => {
+      clearTrackedOrder();
+    }, remaining);
+    return () => window.clearTimeout(timer);
+  }, [placedOrder, clearTrackedOrder]);
 
   useEffect(() => {
     if (cart.length === 0) setCheckoutOpen(false);
@@ -260,6 +299,11 @@ export function CustomerScreen() {
         setLookupError("Could not read that order.");
         return;
       }
+      if (shouldClearDelivered(order)) {
+        clearTrackedOrder();
+        setLookupError("That order was delivered more than 5 minutes ago.");
+        return;
+      }
       setPlacedOrder(order);
       setAccess(null);
       try {
@@ -293,14 +337,19 @@ export function CustomerScreen() {
           if (!response.ok) return;
           const payload = await readJson(response);
           const order = readTrackingOrder(payload);
-          if (order) setPlacedOrder(order);
+          if (!order) return;
+          if (shouldClearDelivered(order)) {
+            clearTrackedOrder();
+            return;
+          }
+          setPlacedOrder(order);
         } catch {
           // Keep last known status.
         }
       })();
     }, POLL_MS);
     return () => window.clearInterval(timer);
-  }, [access, placedOrder?.orderNumber, placedOrder?.status]);
+  }, [access, placedOrder?.orderNumber, placedOrder?.status, clearTrackedOrder]);
 
   const activeOrder =
     placedOrder && (!access || placedOrder.id === access.id) ? placedOrder : null;
@@ -464,4 +513,11 @@ async function readJson(response: Response): Promise<unknown> {
   } catch {
     return text;
   }
+}
+
+function shouldClearDelivered(order: Order, now = Date.now()): boolean {
+  if (order.status !== "delivered") return false;
+  const deliveredAt = Date.parse(order.updatedAt);
+  if (!Number.isFinite(deliveredAt)) return false;
+  return now - deliveredAt >= DELIVERED_CLEAR_MS;
 }
