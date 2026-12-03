@@ -34,10 +34,9 @@ export type TrackingFields = {
 type OrderTrackerProps = {
   order: Order & TrackingFields;
   fallbackDetail: string | null;
-  sticky?: boolean;
 };
 
-export function OrderTracker({ order, fallbackDetail, sticky = false }: OrderTrackerProps) {
+export function OrderTracker({ order, fallbackDetail }: OrderTrackerProps) {
   const detail = statusErrorDetail(order, [], fallbackDetail);
   const steps = timelineSteps(order, detail);
   const currentIndex = steps.findIndex((step) => step.state === "current");
@@ -90,7 +89,7 @@ export function OrderTracker({ order, fallbackDetail, sticky = false }: OrderTra
 
   return (
     <section
-      className={sticky ? styles.trackerSticky : styles.section}
+      className={styles.trackerPanel}
       aria-live="polite"
       data-order-id={order.id}
       data-order-number={order.orderNumber}
@@ -98,27 +97,40 @@ export function OrderTracker({ order, fallbackDetail, sticky = false }: OrderTra
       data-map={showMap ? "1" : "0"}
       data-collapsed={open ? "0" : "1"}
     >
-      <div className={styles.trackerHead}>
-        <div>
-          <h2 className={styles.heading}>Your order</h2>
-          <p className={`${styles.muted} ${styles.orderId}`}>
-            Order <strong>{order.orderNumber || order.id}</strong>
-            {" · "}
-            {fulfillment === "pickup" ? "Pickup" : "Delivery"}
-          </p>
+      <div className={styles.trackerTop}>
+        <div className={styles.trackerHead}>
+          <div>
+            <h2 className={styles.heading}>Your order</h2>
+            <p className={`${styles.muted} ${styles.orderId}`}>
+              Order <strong>{order.orderNumber || order.id}</strong>
+              {" · "}
+              {fulfillment === "pickup" ? "Pickup" : "Delivery"}
+            </p>
+          </div>
+          <div className={styles.trackerHeadActions}>
+            <p className={styles.etaBadge}>{order.etaLabel ?? caption}</p>
+            <button
+              type="button"
+              className={styles.button}
+              aria-expanded={open}
+              aria-controls={panelId}
+              onClick={toggle}
+            >
+              {open ? "Collapse" : "Expand"}
+            </button>
+          </div>
         </div>
-        <div className={styles.trackerHeadActions}>
-          <p className={styles.etaBadge}>{order.etaLabel ?? caption}</p>
-          <button
-            type="button"
-            className={styles.button}
-            aria-expanded={open}
-            aria-controls={panelId}
-            onClick={toggle}
-          >
-            {open ? "Collapse" : "Expand"}
-          </button>
-        </div>
+        {showMap ? (
+          <div className={styles.trackerMap}>
+            <DeliveryMap
+              compact
+              title={fulfillment === "pickup" ? "Shop" : "Map"}
+              store={{ lat: store.lat, lng: store.lng }}
+              customer={fulfillment === "delivery" ? customer : null}
+              driver={order.driverLocation ?? null}
+            />
+          </div>
+        ) : null}
       </div>
 
       {!open ? (
@@ -186,16 +198,6 @@ export function OrderTracker({ order, fallbackDetail, sticky = false }: OrderTra
               );
             })}
           </ol>
-          {showMap ? (
-            <div className={styles.trackerMap}>
-              <DeliveryMap
-                title={fulfillment === "pickup" ? "Shop" : "Map"}
-                store={{ lat: store.lat, lng: store.lng }}
-                customer={fulfillment === "delivery" ? customer : null}
-                driver={order.driverLocation ?? null}
-              />
-            </div>
-          ) : null}
         </div>
       )}
     </section>
