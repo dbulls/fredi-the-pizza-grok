@@ -598,8 +598,8 @@
 }
 
 .trackerProgress {
-  width: 50%;
-  max-width: 50%;
+  width: 100%;
+  max-width: 22rem;
   margin-top: 0.85rem;
 }
 

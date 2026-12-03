@@ -156,6 +156,38 @@ export function OrderTracker({ order, fallbackDetail }: OrderTrackerProps) {
             </p>
           ) : null}
           {order.driverId ? <p>Driver: {order.driverId}</p> : null}
+          <div className={styles.trackerProgress}>
+            <div
+              className={styles.track}
+              role="progressbar"
+              aria-valuemin={0}
+              aria-valuemax={steps.length}
+              aria-valuenow={current}
+              aria-valuetext={`${caption} Step ${current} of ${steps.length}.`}
+            >
+              <div
+                className={failed ? `${styles.fill} ${styles.fillFailed}` : styles.fill}
+                style={{ transform: `scaleX(${percent / 100})` }}
+              />
+            </div>
+            <ol className={styles.trackerSteps} aria-hidden="true">
+              {steps.map((step) => {
+                const className = [
+                  styles.trackerStep,
+                  step.state === "done" ? styles.trackerDone : "",
+                  step.state === "current" ? styles.trackerCurrent : "",
+                  step.state === "upcoming" ? styles.trackerUpcoming : "",
+                ]
+                  .filter(Boolean)
+                  .join(" ");
+                return (
+                  <li key={step.key} className={className}>
+                    {step.label}
+                  </li>
+                );
+              })}
+            </ol>
+          </div>
         </div>
         )}
         {showMap ? (
@@ -170,41 +202,6 @@ export function OrderTracker({ order, fallbackDetail }: OrderTrackerProps) {
           </div>
         ) : null}
       </div>
-
-      {open ? (
-        <div className={styles.trackerProgress}>
-          <div
-            className={styles.track}
-            role="progressbar"
-            aria-valuemin={0}
-            aria-valuemax={steps.length}
-            aria-valuenow={current}
-            aria-valuetext={`${caption} Step ${current} of ${steps.length}.`}
-          >
-            <div
-              className={failed ? `${styles.fill} ${styles.fillFailed}` : styles.fill}
-              style={{ transform: `scaleX(${percent / 100})` }}
-            />
-          </div>
-          <ol className={styles.trackerSteps} aria-hidden="true">
-            {steps.map((step) => {
-              const className = [
-                styles.trackerStep,
-                step.state === "done" ? styles.trackerDone : "",
-                step.state === "current" ? styles.trackerCurrent : "",
-                step.state === "upcoming" ? styles.trackerUpcoming : "",
-              ]
-                .filter(Boolean)
-                .join(" ");
-              return (
-                <li key={step.key} className={className}>
-                  {step.label}
-                </li>
-              );
-            })}
-          </ol>
-        </div>
-      ) : null}
     </section>
   );
 }
