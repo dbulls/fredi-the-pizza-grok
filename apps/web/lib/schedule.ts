@@ -47,6 +47,70 @@ export const DAY_SHORT = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"] as co
 
 const WEEKDAYS: readonly Weekday[] = [0, 1, 2, 3, 4, 5, 6];
 
+/**
+ * Shop weeks for a campus pizza night.
+ * Two drivers each weekday. Friday, Saturday, and Sunday add a lunch pair
+ * and a close pair so the weekend rush has four.
+ */
+export function openingWeeks(): SavedWeek[] {
+  const weeks: SavedWeek[] = [
+    {
+      driverId: "Dez",
+      shifts: [
+        { day: 0, start: "11:00", end: "16:30" },
+        { day: 2, start: "16:15", end: "23:00" },
+        { day: 5, start: "11:00", end: "16:40" },
+        { day: 6, start: "16:30", end: "23:00" },
+      ],
+    },
+    {
+      driverId: "Devin",
+      shifts: [
+        { day: 1, start: "11:00", end: "19:00" },
+        { day: 4, start: "16:00", end: "23:00" },
+        { day: 6, start: "11:45", end: "17:30" },
+      ],
+    },
+    {
+      driverId: "Payne",
+      shifts: [
+        { day: 0, start: "11:15", end: "17:00" },
+        { day: 3, start: "11:00", end: "18:30" },
+        { day: 6, start: "11:00", end: "17:00" },
+      ],
+    },
+    {
+      driverId: "Rod",
+      shifts: [
+        { day: 1, start: "15:30", end: "23:00" },
+        { day: 4, start: "11:10", end: "19:15" },
+        { day: 5, start: "16:20", end: "23:00" },
+        { day: 6, start: "17:10", end: "23:20" },
+      ],
+    },
+    {
+      driverId: "Jalen",
+      shifts: [
+        { day: 0, start: "16:00", end: "22:45" },
+        { day: 3, start: "15:45", end: "22:50" },
+        { day: 5, start: "17:00", end: "23:30" },
+      ],
+    },
+    {
+      driverId: "Lateef",
+      shifts: [
+        { day: 0, start: "16:45", end: "23:00" },
+        { day: 2, start: "11:20", end: "18:45" },
+        { day: 5, start: "11:30", end: "17:15" },
+      ],
+    },
+  ];
+  return weeks.map((week) => ({
+    driverId: week.driverId,
+    shifts: week.shifts.map((shift) => ({ ...shift })),
+  }));
+}
+
 export function weekdayOf(date: Date): Weekday {
   switch (date.getDay()) {
     case 0:

@@ -36,10 +36,10 @@
 
 .pageTitle {
   margin: 0;
-  font-family: var(--font-display), var(--font-body), ui-sans-serif, sans-serif;
+  font-family: var(--font-body), ui-sans-serif, sans-serif;
   font-size: clamp(1.85rem, 3vw, 2.35rem);
   font-weight: 800;
-  font-stretch: normal;
+  font-stretch: 100%;
   letter-spacing: -0.02em;
   line-height: 1.12;
 }

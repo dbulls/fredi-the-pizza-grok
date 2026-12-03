@@ -14,6 +14,7 @@ import { Pool, type PoolClient } from "pg";
 import {
   isOnShift,
   minutesOfDate,
+  openingWeeks,
   parseScheduleSave,
   weekdayOf,
   type SavedWeek,
@@ -231,7 +232,8 @@ function isStoreData(value: unknown): value is StoreData {
 }
 
 function normalize(data: StoreData): StoreData {
-  data.schedules = sanitizeSchedules(data.schedules);
+  const savedWeeks = sanitizeSchedules(data.schedules);
+  data.schedules = savedWeeks.length > 0 ? savedWeeks : openingWeeks();
   data.orderKeys = sanitizeOrderKeys(data.orderKeys);
   data.orders = data.orders.map((order) => normalizeOrder(order));
   return data;
@@ -326,7 +328,7 @@ function seed(): StoreData {
     drivers: seedDrivers(),
     orders: [],
     events: [],
-    schedules: [],
+    schedules: openingWeeks(),
     orderKeys: [],
   };
 }
