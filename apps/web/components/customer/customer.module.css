@@ -562,7 +562,7 @@
 .trackerPanel {
   position: static;
   margin-top: 0;
-  padding: 0.95rem 1.05rem 1rem;
+  padding: 0.7rem 0.85rem 0.75rem;
   border: 0;
   border-radius: var(--radius);
   background: var(--color-card);
@@ -574,16 +574,20 @@
   flex-wrap: wrap;
   align-items: flex-start;
   justify-content: space-between;
-  gap: 0.5rem 1rem;
+  gap: 0.35rem 0.75rem;
   min-width: 0;
+}
+
+.trackerHead .heading {
+  margin-bottom: 0.15rem;
 }
 
 .trackerSplit {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 23rem);
-  gap: 1rem 1.25rem;
+  grid-template-columns: minmax(0, 22rem) minmax(0, 1fr);
+  gap: 0.45rem 0.75rem;
   align-items: start;
-  margin-top: 0.85rem;
+  margin-top: 0.45rem;
 }
 
 .trackerHeadActions {
@@ -597,18 +601,30 @@
   margin-top: 0;
 }
 
+.trackerBody > p {
+  margin: 0.2rem 0;
+}
+
+.trackerBody .statusLine {
+  margin-top: 0.45rem;
+}
+
 .trackerProgress {
   width: 100%;
   max-width: 22rem;
-  margin-top: 0.85rem;
+  margin-top: 0.55rem;
+}
+
+.trackerProgress .track {
+  margin-top: 0.4rem;
 }
 
 .trackerMap {
   position: relative;
-  width: 100%;
+  width: min(18rem, 100%);
   aspect-ratio: 1;
-  margin: 0;
-  justify-self: end;
+  margin: 0 auto;
+  justify-self: center;
 }
 
 .trackerMap .mapWrap {
@@ -802,7 +818,8 @@
   }
 
   .trackerMap {
-    width: min(23rem, 100%);
+    width: min(18rem, 100%);
+    justify-self: center;
   }
 
   .map {
