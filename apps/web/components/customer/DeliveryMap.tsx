@@ -17,6 +17,15 @@ type DeliveryMapProps = {
 
 type LeafletNS = typeof import("leaflet");
 
+type MapHandle = {
+  map: import("leaflet").Map;
+  driverMarker: import("leaflet").CircleMarker | null;
+  customerMarker: import("leaflet").CircleMarker | null;
+  storeMarker: import("leaflet").CircleMarker | null;
+  routeLine: import("leaflet").Polyline | null;
+  L: LeafletNS;
+};
+
 function leafletAPI(mod: unknown): LeafletNS {
   if (!mod || typeof mod !== "object") {
     throw new Error("Leaflet failed to load.");
@@ -30,9 +39,40 @@ function leafletAPI(mod: unknown): LeafletNS {
   throw new Error("Leaflet map API missing.");
 }
 
+function setRouteLine(
+  handle: MapHandle,
+  from: MapPoint | null,
+  to: MapPoint | null,
+): void {
+  const { L, map } = handle;
+  if (!from || !to) {
+    if (handle.routeLine) {
+      map.removeLayer(handle.routeLine);
+      handle.routeLine = null;
+    }
+    return;
+  }
+  const latlngs: [number, number][] = [
+    [from.lat, from.lng],
+    [to.lat, to.lng],
+  ];
+  if (handle.routeLine) {
+    handle.routeLine.setLatLngs(latlngs);
+    return;
+  }
+  handle.routeLine = L.polyline(latlngs, {
+    color: "#c43c24",
+    weight: 4,
+    opacity: 0.9,
+    lineJoin: "round",
+    dashArray: undefined,
+  }).addTo(map);
+}
+
 /**
  * Leaflet + OSM tiles. Client-only; invalidates size after mount so the
- * square still gets a real map.
+ * square still gets a real map. Draws a visible route from the driver
+ * (or shop before assignment) to the customer destination.
  */
 export function DeliveryMap({
   store,
@@ -42,13 +82,7 @@ export function DeliveryMap({
   compact = false,
 }: DeliveryMapProps) {
   const hostRef = useRef<HTMLDivElement | null>(null);
-  const mapRef = useRef<{
-    map: import("leaflet").Map;
-    driverMarker: import("leaflet").CircleMarker | null;
-    customerMarker: import("leaflet").CircleMarker | null;
-    storeMarker: import("leaflet").CircleMarker | null;
-    L: LeafletNS;
-  } | null>(null);
+  const mapRef = useRef<MapHandle | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -109,6 +143,17 @@ export function DeliveryMap({
             .addTo(map);
         }
 
+        const handle: MapHandle = {
+          map,
+          driverMarker,
+          customerMarker,
+          storeMarker,
+          routeLine: null,
+          L,
+        };
+        // Route from simulated driver (or shop before assignment) to destination.
+        setRouteLine(handle, driver ?? (customer ? store : null), customer);
+
         const points: [number, number][] = [[store.lat, store.lng]];
         if (customer) points.push([customer.lat, customer.lng]);
         if (driver) points.push([driver.lat, driver.lng]);
@@ -136,7 +181,7 @@ export function DeliveryMap({
         });
         resizeObserver.observe(host);
 
-        mapRef.current = { map, driverMarker, customerMarker, storeMarker, L };
+        mapRef.current = handle;
         setError(null);
       } catch (err) {
         if (!cancelled) {
@@ -166,6 +211,8 @@ export function DeliveryMap({
         map.removeLayer(current.driverMarker);
         current.driverMarker = null;
       }
+      setRouteLine(current, customer ? store : null, customer);
+      map.invalidateSize();
       return;
     }
     if (current.driverMarker) {
@@ -181,8 +228,9 @@ export function DeliveryMap({
         .bindTooltip("Driver", { permanent: false })
         .addTo(map);
     }
+    setRouteLine(current, driver, customer);
     map.invalidateSize();
-  }, [driver?.lat, driver?.lng, driver]);
+  }, [driver?.lat, driver?.lng, driver, customer, store]);
 
   return (
     <div className={styles.mapWrap}>
@@ -213,6 +261,9 @@ export function DeliveryMap({
           <li>
             <span className={`${styles.dot} ${styles.dotDriver}`} /> Driver
             {driver ? "" : " (after assignment)"}
+          </li>
+          <li>
+            <span className={styles.routeSwatch} /> Route
           </li>
         </ul>
       )}
