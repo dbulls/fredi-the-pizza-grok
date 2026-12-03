@@ -312,86 +312,92 @@ export function CustomerScreen() {
     (fulfillment === "pickup" || address.trim().length > 0);
 
   return (
-    <div className={styles.layout}>
-      <div className={styles.menuColumn}>
-        <section className={styles.lookupSection}>
-          <form className={styles.lookupForm} onSubmit={lookupOrder}>
-            <label className={styles.field}>
-              Find an order
-              <input
-                className={styles.input}
-                name="orderNumber"
-                value={lookupNumber}
-                placeholder="e.g. F7K2M9"
-                autoComplete="off"
-                onChange={(event) => setLookupNumber(event.target.value.toUpperCase())}
-              />
-            </label>
-            <button type="submit" className={styles.button} disabled={lookingUp || !lookupNumber.trim()}>
-              {lookingUp ? "Looking…" : "Look up"}
-            </button>
-          </form>
-          {lookupError ? (
-            <p className={styles.error} role="alert">
-              {lookupError}
-            </p>
-          ) : null}
-        </section>
-
-        {activeOrder ? (
+    <div className={activeOrder || access ? styles.shopWithTracker : undefined}>
+      {activeOrder ? (
+        <div className={styles.trackerDock}>
           <OrderTracker
             order={activeOrder}
             fallbackDetail={fallbackDetails[activeOrder.id] ?? null}
             sticky
           />
-        ) : access ? (
-          <section className={`${styles.section} ${styles.trackerSticky}`}>
+        </div>
+      ) : access ? (
+        <div className={styles.trackerDock}>
+          <section className={styles.trackerSticky} aria-live="polite">
             <h2 className={styles.heading}>Your order</h2>
             <p>Waiting for the order status.</p>
           </section>
-        ) : null}
+        </div>
+      ) : null}
 
-        <section className={styles.section}>
-          <h2 className={styles.heading}>Menu</h2>
-          <p className={styles.muted}>Choose an item to set the size and toppings.</p>
-          {loadError ? (
-            <p className={styles.error} role="alert">
-              {loadError}
-            </p>
-          ) : null}
-          {menu ? (
-            <MenuList menu={menu} onAdd={addToCart} />
-          ) : loadError ? null : (
-            <p>Loading the menu.</p>
-          )}
-        </section>
-      </div>
-      <aside className={styles.cartColumn}>
-        <CartPanel
-          lines={cart}
-          checkoutOpen={checkoutOpen}
-          onQuantity={setQuantity}
-          onRemove={removeLine}
-          onPlace={beginCheckout}
-        />
-        {checkoutOpen && cart.length > 0 ? (
-          <CheckoutForm
-            customer={customer}
-            address={address}
-            notes={notes}
-            fulfillment={fulfillment}
-            canPlace={canPlace}
-            submitting={submitting}
-            error={placeError}
-            onCustomer={setCustomer}
-            onAddress={setAddress}
-            onNotes={setNotes}
-            onFulfillment={setFulfillment}
-            onBack={() => setCheckoutOpen(false)}
-            onSubmit={placeOrder}
+      <div className={styles.layout}>
+        <div className={styles.menuColumn}>
+          <section className={styles.lookupSection}>
+            <form className={styles.lookupForm} onSubmit={lookupOrder}>
+              <label className={styles.field}>
+                Find an order
+                <input
+                  className={styles.input}
+                  name="orderNumber"
+                  value={lookupNumber}
+                  placeholder="e.g. F7K2M9"
+                  autoComplete="off"
+                  onChange={(event) => setLookupNumber(event.target.value.toUpperCase())}
+                />
+              </label>
+              <button type="submit" className={styles.button} disabled={lookingUp || !lookupNumber.trim()}>
+                {lookingUp ? "Looking…" : "Look up"}
+              </button>
+            </form>
+            {lookupError ? (
+              <p className={styles.error} role="alert">
+                {lookupError}
+              </p>
+            ) : null}
+          </section>
+
+          <section className={styles.section}>
+            <h2 className={styles.heading}>Menu</h2>
+            <p className={styles.muted}>Choose an item to set the size and toppings.</p>
+            {loadError ? (
+              <p className={styles.error} role="alert">
+                {loadError}
+              </p>
+            ) : null}
+            {menu ? (
+              <MenuList menu={menu} onAdd={addToCart} />
+            ) : loadError ? null : (
+              <p>Loading the menu.</p>
+            )}
+          </section>
+        </div>
+        <aside className={styles.cartColumn}>
+          <CartPanel
+            lines={cart}
+            checkoutOpen={checkoutOpen}
+            onQuantity={setQuantity}
+            onRemove={removeLine}
+            onPlace={beginCheckout}
           />
-        ) : null}
-      </aside>
+          {checkoutOpen && cart.length > 0 ? (
+            <CheckoutForm
+              customer={customer}
+              address={address}
+              notes={notes}
+              fulfillment={fulfillment}
+              canPlace={canPlace}
+              submitting={submitting}
+              error={placeError}
+              onCustomer={setCustomer}
+              onAddress={setAddress}
+              onNotes={setNotes}
+              onFulfillment={setFulfillment}
+              onBack={() => setCheckoutOpen(false)}
+              onSubmit={placeOrder}
+            />
+          ) : null}
+        </aside>
+      </div>
     </div>
   );
 }

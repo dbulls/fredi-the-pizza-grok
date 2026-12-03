@@ -251,28 +251,63 @@ let lastPhotonAt = 0;
 
 /** Approximate Michigan bounding box for Photon (minLon,minLat,maxLon,maxLat). */
 const MICHIGAN_BBOX = "-90.6,41.6,-82.1,48.3";
+/** Nominatim viewbox: left,top,right,bottom */
+const MICHIGAN_VIEWBOX = "-90.6,48.3,-82.1,41.6";
 
 /**
- * Free OSM autocomplete via Photon (komoot). Michigan-only results,
- * biased toward the shop. Prefer street-level hits with a house number.
+ * Michigan-only address suggestions.
+ * Photon for fast street autocomplete; Nominatim for house-number lookups
+ * (Photon often misses house points like 3258 Primrose Lane).
  */
 export async function suggestAddresses(query: string): Promise<AddressSuggestion[]> {
   const trimmed = query.trim().replace(/\s+/g, " ");
   if (trimmed.length < 3) return [];
 
-  const key = `mi:${normalizeAddress(trimmed)}`;
+  const key = `mi:v2:${normalizeAddress(trimmed)}`;
   const cached = suggestCache.get(key);
   if (cached && Date.now() - cached.at < SUGGEST_TTL_MS) {
     return cached.suggestions;
   }
 
+  const parsed = parseHouseStreet(trimmed);
+  const photonQuery = parsed
+    ? `${parsed.house} ${parsed.street} Michigan`
+    : /\b(mi|michigan)\b/i.test(trimmed)
+      ? trimmed
+      : `${trimmed} Michigan`;
+
+  const photon = await photonSuggest(photonQuery);
+  let suggestions = [...photon];
+
+  if (parsed) {
+    const nominatim = await nominatimSuggestHouse(parsed, trimmed);
+    suggestions = [...nominatim, ...suggestions];
+
+    // If Photon only returned the street, still offer house+street synthesised
+    // labels so typing a number always yields a pickable MI suggestion.
+    if (!suggestions.some((item) => item.label.toLowerCase().startsWith(parsed.house.toLowerCase()))) {
+      suggestions = [...synthesizeHouseOnStreets(parsed, photon), ...suggestions];
+    }
+  }
+
+  const deduped = dedupeSuggestions(suggestions).filter((item) => {
+    const [minLon, minLat, maxLon, maxLat] = MICHIGAN_BBOX.split(",").map(Number);
+    return item.lng >= minLon && item.lng <= maxLon && item.lat >= minLat && item.lat <= maxLat;
+  });
+
+  deduped.sort((a, b) => Number(/^\d/.test(b.label)) - Number(/^\d/.test(a.label)));
+  const limited = deduped.slice(0, 5);
+  suggestCache.set(key, { at: Date.now(), suggestions: limited });
+  return limited;
+}
+
+async function photonSuggest(query: string): Promise<AddressSuggestion[]> {
   const wait = Math.max(0, 350 - (Date.now() - lastPhotonAt));
   if (wait > 0) await sleep(wait);
   lastPhotonAt = Date.now();
 
   const url = new URL("https://photon.komoot.io/api/");
-  url.searchParams.set("q", trimmed);
-  // Over-fetch, then keep Michigan-only street hits.
+  url.searchParams.set("q", query);
   url.searchParams.set("limit", "15");
   url.searchParams.set("lang", "en");
   url.searchParams.set("lat", String(STORE_LOCATION.lat));
@@ -305,7 +340,6 @@ export async function suggestAddresses(query: string): Promise<AddressSuggestion
 
       const label = formatPhotonLabel(properties);
       if (!label) continue;
-      // Prefer deliverable street hits; skip bare city/state rows.
       const type = typeof properties.type === "string" ? properties.type : "";
       if (VAGUE_PLACE_TYPES.has(type) && typeof properties.housenumber !== "string") {
         continue;
@@ -320,15 +354,213 @@ export async function suggestAddresses(query: string): Promise<AddressSuggestion
         lng,
       });
     }
-
-    // House-numbered suggestions first.
-    suggestions.sort((a, b) => Number(/^\d/.test(b.label)) - Number(/^\d/.test(a.label)));
-    const limited = suggestions.slice(0, 5);
-    suggestCache.set(key, { at: Date.now(), suggestions: limited });
-    return limited;
+    return suggestions;
   } catch {
     return [];
   }
+}
+
+async function nominatimSuggestHouse(
+  parsed: { house: string; street: string },
+  original: string,
+): Promise<AddressSuggestion[]> {
+  const queries = [
+    `${parsed.house} ${parsed.street}, Michigan`,
+    original,
+    /\b(mi|michigan)\b/i.test(original) ? null : `${original}, Michigan`,
+  ].filter((value, index, list): value is string => Boolean(value) && list.indexOf(value) === index);
+
+  const out: AddressSuggestion[] = [];
+  for (const q of queries) {
+    const rows = await nominatimSearch(q);
+    for (const row of rows) out.push(row);
+    if (out.length > 0) break;
+  }
+  return out;
+}
+
+async function nominatimSearch(query: string): Promise<AddressSuggestion[]> {
+  const wait = Math.max(0, 1100 - (Date.now() - lastNominatimAt));
+  if (wait > 0) await sleep(wait);
+  lastNominatimAt = Date.now();
+
+  const url = new URL("https://nominatim.openstreetmap.org/search");
+  url.searchParams.set("format", "json");
+  url.searchParams.set("addressdetails", "1");
+  url.searchParams.set("limit", "5");
+  url.searchParams.set("countrycodes", "us");
+  url.searchParams.set("viewbox", MICHIGAN_VIEWBOX);
+  url.searchParams.set("q", query);
+
+  try {
+    const response = await fetch(url, {
+      headers: {
+        Accept: "application/json",
+        "User-Agent": "FrediPizzaGrok/1.0 (local pizza shop demo; contact: shop@localhost)",
+      },
+      cache: "no-store",
+      signal: AbortSignal.timeout(8000),
+    });
+    if (!response.ok) return [];
+    const payload: unknown = await response.json();
+    if (!Array.isArray(payload)) return [];
+
+    const suggestions: AddressSuggestion[] = [];
+    for (const row of payload) {
+      if (!isRecord(row)) continue;
+      const lat = Number(row.lat);
+      const lng = Number(row.lon);
+      if (!Number.isFinite(lat) || !Number.isFinite(lng)) continue;
+      const address = isRecord(row.address) ? row.address : {};
+      const state = str(address.state);
+      if (state && state.toLowerCase() !== "michigan") continue;
+      if (!isMichiganResult({ ...address, state: state || "Michigan", countrycode: "us" }, lat, lng)) {
+        continue;
+      }
+      if (!isPreciseGeocode(row)) continue;
+
+      const label =
+        formatNominatimLabel(address) ||
+        (typeof row.display_name === "string" ? simplifyDisplayName(row.display_name) : null);
+      if (!label) continue;
+
+      const placeId = row.place_id;
+      suggestions.push({
+        id: `nom-${String(placeId ?? `${lat},${lng}`)}`,
+        label,
+        lat,
+        lng,
+      });
+    }
+    return suggestions;
+  } catch {
+    return [];
+  }
+}
+
+function parseHouseStreet(query: string): { house: string; street: string } | null {
+  const match = query.match(/^(\d+[A-Za-z]?)\s+([^,]+?)(?:,|$)/);
+  if (!match) return null;
+  const house = match[1]?.trim() ?? "";
+  let street = (match[2] ?? "").trim();
+  street = street
+    .replace(/\b(mi|michigan)\b/gi, "")
+    .replace(/\b\d{5}(?:-\d{4})?\b/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+  // Drop trailing city-ish tokens when present without comma ("Lane Ypsilanti").
+  const parts = street.split(" ");
+  if (parts.length >= 3) {
+    const last = parts[parts.length - 1]?.toLowerCase() ?? "";
+    const streetSuffixes = new Set([
+      "st",
+      "street",
+      "ave",
+      "avenue",
+      "rd",
+      "road",
+      "ln",
+      "lane",
+      "dr",
+      "drive",
+      "ct",
+      "court",
+      "blvd",
+      "way",
+      "pl",
+      "place",
+      "ter",
+      "terrace",
+      "cir",
+      "circle",
+    ]);
+    if (!streetSuffixes.has(last)) {
+      // Keep through last street suffix if present.
+      let cut = -1;
+      for (let i = 0; i < parts.length; i += 1) {
+        if (streetSuffixes.has(parts[i]!.toLowerCase())) cut = i;
+      }
+      if (cut >= 0) street = parts.slice(0, cut + 1).join(" ");
+    }
+  }
+  if (!house || street.length < 3) return null;
+  return { house, street };
+}
+
+function synthesizeHouseOnStreets(
+  parsed: { house: string; street: string },
+  photon: AddressSuggestion[],
+): AddressSuggestion[] {
+  const want = normalizeStreet(parsed.street);
+  const out: AddressSuggestion[] = [];
+  for (const item of photon) {
+    const labelStreet = item.label.replace(/^\d+\s+/, "").split(",")[0]?.trim() ?? "";
+    if (!streetsMatch(want, normalizeStreet(labelStreet))) continue;
+    const rest = item.label.includes(",") ? item.label.slice(item.label.indexOf(",")) : ", Michigan";
+    const label = `${parsed.house} ${labelStreet}${rest}`.replace(/\s+,/g, ",");
+    out.push({
+      id: `syn-${item.id}-${parsed.house}`,
+      label,
+      lat: item.lat,
+      lng: item.lng,
+    });
+  }
+  return out;
+}
+
+function normalizeStreet(value: string): string {
+  return value
+    .toLowerCase()
+    .replace(/\./g, "")
+    .replace(/\blane\b/g, "ln")
+    .replace(/\bstreet\b/g, "st")
+    .replace(/\bavenue\b/g, "ave")
+    .replace(/\broad\b/g, "rd")
+    .replace(/\bdrive\b/g, "dr")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function streetsMatch(a: string, b: string): boolean {
+  if (!a || !b) return false;
+  return a === b || a.includes(b) || b.includes(a);
+}
+
+function formatNominatimLabel(address: Record<string, unknown>): string | null {
+  const house = str(address.house_number);
+  const street = str(address.road) || str(address.pedestrian);
+  const city =
+    str(address.city) ||
+    str(address.town) ||
+    str(address.village) ||
+    str(address.municipality) ||
+    str(address.suburb);
+  const state = str(address.state) || "Michigan";
+  const postcode = str(address.postcode);
+  const line1 = [house, street].filter(Boolean).join(" ").trim();
+  if (!line1) return null;
+  return [line1, city, state, postcode].filter(Boolean).join(", ").replace(/\s+,/g, ",");
+}
+
+function simplifyDisplayName(display: string): string {
+  return display
+    .split(",")
+    .map((part) => part.trim())
+    .filter((part) => !/^united states$/i.test(part) && !/county$/i.test(part))
+    .slice(0, 4)
+    .join(", ");
+}
+
+function dedupeSuggestions(items: AddressSuggestion[]): AddressSuggestion[] {
+  const seen = new Set<string>();
+  const out: AddressSuggestion[] = [];
+  for (const item of items) {
+    const key = normalizeAddress(item.label);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(item);
+  }
+  return out;
 }
 
 function isMichiganResult(

@@ -90,7 +90,7 @@ export function OrderTracker({ order, fallbackDetail, sticky = false }: OrderTra
 
   return (
     <section
-      className={sticky ? `${styles.section} ${styles.trackerSticky}` : styles.section}
+      className={sticky ? styles.trackerSticky : styles.section}
       aria-live="polite"
       data-order-id={order.id}
       data-order-number={order.orderNumber}
