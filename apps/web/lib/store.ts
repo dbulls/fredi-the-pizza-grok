@@ -21,7 +21,11 @@ import {
 } from "./schedule";
 import { STORE_ADDRESS, STORE_LOCATION, validateDeliveryAddress } from "./geo";
 import { resolveToppingId } from "./toppings";
-import { buildCustomerTracking, type CustomerTracking } from "./tracking";
+import {
+  buildCustomerTracking,
+  estimateTotalOrderMinutes,
+  type CustomerTracking,
+} from "./tracking";
 import {
   DRIVER_NAMES,
   type AvailableDriver,
@@ -543,6 +547,25 @@ export function getSnapshot(): Promise<ShopSnapshot> {
 
 export function getMenu(): Promise<MenuItem[]> {
   return withStore(() => load().menu);
+}
+
+export type CheckoutEtaEstimate = {
+  cookEtaMinutes: number;
+  travelEtaMinutes: number | null;
+  totalMinutes: number;
+};
+
+/**
+ * Pre-place estimate: kitchen queue cook time + travel when a delivery point is known.
+ */
+export function estimateCheckoutEta(
+  fulfillment: Fulfillment,
+  customer: { lat: number; lng: number } | null,
+): Promise<CheckoutEtaEstimate> {
+  return withStore(() => {
+    const data = load();
+    return estimateTotalOrderMinutes(data.orders, fulfillment, customer);
+  });
 }
 
 function findOrder(orderId: string): Order | null {

@@ -13,8 +13,8 @@ import {
 } from "./geo";
 import type { Fulfillment, Order, OrderStatus } from "./types";
 
-const BASE_COOK_MINUTES = 20;
-const EXTRA_COOK_PER_QUEUE = 8;
+export const BASE_COOK_MINUTES = 7;
+export const EXTRA_COOK_PER_QUEUE = 5;
 
 /** Orders still in the kitchen (not yet out for delivery / complete). */
 const KITCHEN_STATUSES: ReadonlySet<OrderStatus> = new Set([
@@ -39,7 +39,7 @@ export function isKitchenStatus(status: OrderStatus): boolean {
 }
 
 /**
- * ~20 minutes base, plus time for each earlier order still in the kitchen.
+ * ~7 minutes base, plus time for each earlier order still in the kitchen.
  */
 export function cookEtaMinutes(orders: Order[], order: Order): number {
   if (order.status === "picked_up" || order.status === "delivered") return 0;
@@ -50,6 +50,33 @@ export function cookEtaMinutes(orders: Order[], order: Order): number {
       other.createdAt <= order.createdAt,
   ).length;
   return BASE_COOK_MINUTES + ahead * EXTRA_COOK_PER_QUEUE;
+}
+
+/** Cook ETA if a brand-new order joined the kitchen queue now. */
+export function estimateCookMinutesForNewOrder(orders: Order[]): number {
+  const ahead = orders.filter((order) => isKitchenStatus(order.status)).length;
+  return BASE_COOK_MINUTES + ahead * EXTRA_COOK_PER_QUEUE;
+}
+
+/**
+ * Pre-checkout total: cook queue + store→customer travel (haversine @ DRIVE_MPH).
+ * Pickup returns cook-only; delivery needs a customer point for travel.
+ */
+export function estimateTotalOrderMinutes(
+  orders: Order[],
+  fulfillment: Fulfillment,
+  customer: LatLng | null,
+): { cookEtaMinutes: number; travelEtaMinutes: number | null; totalMinutes: number } {
+  const cook = estimateCookMinutesForNewOrder(orders);
+  if (fulfillment === "pickup" || !customer) {
+    return { cookEtaMinutes: cook, travelEtaMinutes: null, totalMinutes: cook };
+  }
+  const travel = travelMinutes(STORE_LOCATION, customer);
+  return {
+    cookEtaMinutes: cook,
+    travelEtaMinutes: travel,
+    totalMinutes: cook + travel,
+  };
 }
 
 export function customerPoint(order: Order): LatLng | null {

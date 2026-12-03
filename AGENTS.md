@@ -90,6 +90,6 @@ All application code is in `apps/web` (Next.js, port 3000).
 - `components/customer/` — customer UI
 - `components/ops/` — ops UI
 
-Customer orders also store `orderNumber`, `fulfillment` (`delivery` | `pickup`), optional customer lat/lng, and `pickedUpAt`. Delivery is limited to 15 miles from `1225 Geddes Ave, Ann Arbor, MI 48109`. Pickup skips the delivery address and map. Cook ETA starts near 20 minutes and grows with other kitchen (non-picked-up / non-delivered) orders. After `picked_up`, travel ETA follows the simulated driver path toward the customer.
+Customer orders also store `orderNumber`, `fulfillment` (`delivery` | `pickup`), optional customer lat/lng, and `pickedUpAt`. Delivery is limited to 15 miles from `1225 Geddes Ave, Ann Arbor, MI 48109`. Pickup skips the delivery address and map. Cook ETA starts near 7 minutes and grows with other kitchen (non-picked-up / non-delivered) orders. After `picked_up`, travel ETA follows the simulated driver path toward the customer.
 
 Env names: `FREDI_WAKE_URL`, `FREDI_WEBHOOK_SECRET`, `FREDI_PUBLIC_BASE_URL`, `FREDI_CALLBACK_SECRET`. Copy `apps/web/.env.example` to `apps/web/.env`. `FREDI_PUBLIC_BASE_URL` is the public origin with no path; the callback URL is `{origin}/api/fredi/callback`.

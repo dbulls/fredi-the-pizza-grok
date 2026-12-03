@@ -11,7 +11,8 @@ type AddressSearchProps = {
   id?: string;
   value: string;
   disabled?: boolean;
-  onChange: (value: string) => void;
+  /** Optional lat/lng when the customer picks a suggestion (speeds ETA). */
+  onChange: (value: string, coords?: { lat: number; lng: number }) => void;
 };
 
 export function AddressSearch({ id, value, disabled = false, onChange }: AddressSearchProps) {
@@ -93,7 +94,7 @@ export function AddressSearch({ id, value, disabled = false, onChange }: Address
     setSuggestions([]);
     setOpen(false);
     setActiveIndex(-1);
-    onChange(suggestion.label);
+    onChange(suggestion.label, { lat: suggestion.lat, lng: suggestion.lng });
   }
 
   function onKeyDown(event: KeyboardEvent<HTMLInputElement>) {

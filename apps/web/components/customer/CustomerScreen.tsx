@@ -35,6 +35,7 @@ export function CustomerScreen() {
   const [cart, setCart] = useState<CartLine[]>([]);
   const [customer, setCustomer] = useState("");
   const [address, setAddress] = useState("");
+  const [addressCoords, setAddressCoords] = useState<{ lat: number; lng: number } | null>(null);
   const [notes, setNotes] = useState("");
   const [fulfillment, setFulfillment] = useState<Fulfillment>("delivery");
   const [checkoutOpen, setCheckoutOpen] = useState(false);
@@ -381,31 +382,6 @@ export function CustomerScreen() {
 
       <div className={styles.layout}>
         <div className={styles.menuColumn}>
-          <section className={styles.lookupSection}>
-            <form className={styles.lookupForm} onSubmit={lookupOrder}>
-              <label className={styles.field}>
-                Find an order
-                <input
-                  className={styles.input}
-                  name="orderNumber"
-                  value={lookupNumber}
-                  placeholder="e.g. F7K2M9"
-                  autoComplete="off"
-                  onChange={(event) => setLookupNumber(event.target.value.toUpperCase())}
-                />
-              </label>
-              <button type="submit" className={styles.button} disabled={lookingUp || !lookupNumber.trim()}>
-                <Search aria-hidden="true" size={18} />
-                {lookingUp ? "Looking…" : "Look up"}
-              </button>
-            </form>
-            {lookupError ? (
-              <p className={styles.error} role="alert">
-                {lookupError}
-              </p>
-            ) : null}
-          </section>
-
           <section className={styles.section} aria-busy={menu === null && !loadError}>
             <h2 className={styles.heading}>Menu</h2>
             <p className={styles.muted}>Choose an item to set the size and toppings.</p>
@@ -433,13 +409,17 @@ export function CustomerScreen() {
             <CheckoutForm
               customer={customer}
               address={address}
+              addressCoords={addressCoords}
               notes={notes}
               fulfillment={fulfillment}
               canPlace={canPlace}
               submitting={submitting}
               error={placeError}
               onCustomer={setCustomer}
-              onAddress={setAddress}
+              onAddress={(value: string, coords?: { lat: number; lng: number }) => {
+                setAddress(value);
+                setAddressCoords(coords ?? null);
+              }}
               onNotes={setNotes}
               onFulfillment={setFulfillment}
               onBack={() => setCheckoutOpen(false)}
@@ -448,6 +428,31 @@ export function CustomerScreen() {
           ) : null}
         </aside>
       </div>
+
+      <section className={styles.lookupSection}>
+        <form className={styles.lookupForm} onSubmit={lookupOrder}>
+          <label className={styles.field}>
+            Find an order
+            <input
+              className={styles.input}
+              name="orderNumber"
+              value={lookupNumber}
+              placeholder="e.g. F7K2M9"
+              autoComplete="off"
+              onChange={(event) => setLookupNumber(event.target.value.toUpperCase())}
+            />
+          </label>
+          <button type="submit" className={styles.button} disabled={lookingUp || !lookupNumber.trim()}>
+            <Search aria-hidden="true" size={18} />
+            {lookingUp ? "Looking…" : "Look up"}
+          </button>
+        </form>
+        {lookupError ? (
+          <p className={styles.error} role="alert">
+            {lookupError}
+          </p>
+        ) : null}
+      </section>
     </div>
   );
 }

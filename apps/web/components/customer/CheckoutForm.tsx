@@ -1,20 +1,27 @@
 "use client";
 
+import { useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
+import { looksLikeStreetAddress } from "@/lib/geo";
 import type { Fulfillment } from "@/lib/types";
 import { AddressSearch } from "./AddressSearch";
 import styles from "./customer.module.css";
 
+const ETA_DEBOUNCE_MS = 450;
+
+type LatLng = { lat: number; lng: number };
+
 type CheckoutFormProps = {
   customer: string;
   address: string;
+  addressCoords: LatLng | null;
   notes: string;
   fulfillment: Fulfillment;
   canPlace: boolean;
   submitting: boolean;
   error: string | null;
   onCustomer: (value: string) => void;
-  onAddress: (value: string) => void;
+  onAddress: (value: string, coords?: LatLng) => void;
   onNotes: (value: string) => void;
   onFulfillment: (value: Fulfillment) => void;
   onBack: () => void;
@@ -24,6 +31,7 @@ type CheckoutFormProps = {
 export function CheckoutForm({
   customer,
   address,
+  addressCoords,
   notes,
   fulfillment,
   canPlace,
@@ -36,6 +44,76 @@ export function CheckoutForm({
   onBack,
   onSubmit,
 }: CheckoutFormProps) {
+  const [etaMinutes, setEtaMinutes] = useState<number | null>(null);
+  const etaSeq = useRef(0);
+
+  useEffect(() => {
+    if (fulfillment === "pickup") {
+      const seq = ++etaSeq.current;
+      const timer = window.setTimeout(() => {
+        void fetchEta(seq, { fulfillment: "pickup" });
+      }, ETA_DEBOUNCE_MS);
+      return () => window.clearTimeout(timer);
+    }
+
+    const hasCoords =
+      addressCoords !== null &&
+      Number.isFinite(addressCoords.lat) &&
+      Number.isFinite(addressCoords.lng);
+    const shapeOk = looksLikeStreetAddress(address).ok;
+    if (!hasCoords && !shapeOk) {
+      etaSeq.current += 1;
+      setEtaMinutes(null);
+      return;
+    }
+
+    const seq = ++etaSeq.current;
+    const timer = window.setTimeout(() => {
+      void fetchEta(seq, {
+        fulfillment: "delivery",
+        address: address.trim(),
+        lat: hasCoords ? addressCoords.lat : undefined,
+        lng: hasCoords ? addressCoords.lng : undefined,
+      });
+    }, ETA_DEBOUNCE_MS);
+    return () => window.clearTimeout(timer);
+  }, [fulfillment, address, addressCoords]);
+
+  async function fetchEta(
+    seq: number,
+    params: {
+      fulfillment: Fulfillment;
+      address?: string;
+      lat?: number;
+      lng?: number;
+    },
+  ) {
+    const query = new URLSearchParams({ fulfillment: params.fulfillment });
+    if (params.address) query.set("address", params.address);
+    if (typeof params.lat === "number" && typeof params.lng === "number") {
+      query.set("lat", String(params.lat));
+      query.set("lng", String(params.lng));
+    }
+
+    try {
+      const response = await fetch(`/api/orders/estimate?${query.toString()}`, {
+        cache: "no-store",
+      });
+      if (seq !== etaSeq.current) return;
+      if (!response.ok) {
+        setEtaMinutes(null);
+        return;
+      }
+      const payload: unknown = await response.json();
+      const total = readTotalMinutes(payload);
+      if (seq !== etaSeq.current) return;
+      setEtaMinutes(total);
+    } catch {
+      if (seq !== etaSeq.current) return;
+      setEtaMinutes(null);
+    }
+  }
+
   return (
     <section className={styles.section}>
       <h2 className={styles.heading}>Checkout</h2>
@@ -82,11 +160,21 @@ export function CheckoutForm({
         {fulfillment === "delivery" ? (
           <div className={styles.field}>
             <label htmlFor="delivery-address">Delivery address</label>
-            <AddressSearch id="delivery-address" value={address} disabled={submitting} onChange={onAddress} />
+            <AddressSearch
+              id="delivery-address"
+              value={address}
+              disabled={submitting}
+              onChange={onAddress}
+            />
           </div>
         ) : (
           <p className={styles.muted}>Pickup at 1225 Geddes Ave, Ann Arbor, MI 48109.</p>
         )}
+        {etaMinutes !== null ? (
+          <p className={styles.checkoutEta} aria-live="polite">
+            Estimated total ~{etaMinutes} min
+          </p>
+        ) : null}
         <label className={styles.field}>
           Notes
           <textarea
@@ -113,4 +201,11 @@ export function CheckoutForm({
       </form>
     </section>
   );
+}
+
+function readTotalMinutes(value: unknown): number | null {
+  if (!value || typeof value !== "object") return null;
+  const total = (value as { totalMinutes?: unknown }).totalMinutes;
+  if (typeof total !== "number" || !Number.isFinite(total) || total < 0) return null;
+  return Math.ceil(total);
 }

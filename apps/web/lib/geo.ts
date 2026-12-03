@@ -13,8 +13,8 @@ export const STORE_LOCATION = {
 
 export const MAX_DELIVERY_MILES = 15;
 
-/** Assumed average city speed for simulated travel ETA. */
-export const DRIVE_MPH = 22;
+/** Assumed average city speed for simulated travel ETA (haversine miles). */
+export const DRIVE_MPH = 30;
 
 export type LatLng = { lat: number; lng: number };
 
