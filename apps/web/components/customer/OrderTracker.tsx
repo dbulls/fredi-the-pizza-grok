@@ -12,6 +12,13 @@ import {
 } from "./model";
 import styles from "./customer.module.css";
 
+/** Fallback shop pin if the API omits store coords. */
+const FALLBACK_STORE = {
+  address: "1225 Geddes Ave, Ann Arbor, MI 48109",
+  lat: 42.2780232,
+  lng: -83.7339545,
+};
+
 export type TrackingFields = {
   cookEtaMinutes?: number;
   travelEtaMinutes?: number | null;
@@ -36,11 +43,16 @@ export function OrderTracker({ order, fallbackDetail, sticky = false }: OrderTra
   const caption = progressCaption(order);
   const failed = order.status === "dispatch_failed";
   const fulfillment = order.fulfillment === "pickup" ? "pickup" : "delivery";
-  const showMap =
-    fulfillment === "delivery" &&
-    order.store &&
-    order.customerLocation &&
-    order.status !== "dispatch_failed";
+  const store = order.store ?? FALLBACK_STORE;
+  const customer =
+    order.customerLocation ??
+    (typeof order.customerLat === "number" && typeof order.customerLng === "number"
+      ? { lat: order.customerLat, lng: order.customerLng }
+      : null);
+  // Show the map as soon as an order is tracked — not only after picked_up.
+  const showMap = order.status !== "dispatch_failed";
+  const mapTitle =
+    fulfillment === "pickup" ? "Pickup map — shop location" : "Delivery map — shop and your address";
 
   return (
     <section
@@ -49,6 +61,7 @@ export function OrderTracker({ order, fallbackDetail, sticky = false }: OrderTra
       data-order-id={order.id}
       data-order-number={order.orderNumber}
       data-status={order.status}
+      data-map={showMap ? "1" : "0"}
     >
       <div className={styles.trackerHead}>
         <div>
@@ -117,10 +130,11 @@ export function OrderTracker({ order, fallbackDetail, sticky = false }: OrderTra
           );
         })}
       </ol>
-      {showMap && order.store ? (
+      {showMap ? (
         <DeliveryMap
-          store={{ lat: order.store.lat, lng: order.store.lng }}
-          customer={order.customerLocation ?? null}
+          title={mapTitle}
+          store={{ lat: store.lat, lng: store.lng }}
+          customer={fulfillment === "delivery" ? customer : null}
           driver={order.driverLocation ?? null}
         />
       ) : null}

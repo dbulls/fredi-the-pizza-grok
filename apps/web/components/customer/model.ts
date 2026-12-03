@@ -300,8 +300,19 @@ export function readTrackingOrder(value: unknown): (Order & TrackingFields) | nu
       tracking.store = { address: store.address, lat: store.lat, lng: store.lng };
     }
   }
-  tracking.customerLocation = readPoint(record.customerLocation);
+  tracking.customerLocation =
+    readPoint(record.customerLocation) ??
+    (typeof order.customerLat === "number" && typeof order.customerLng === "number"
+      ? { lat: order.customerLat, lng: order.customerLng }
+      : null);
   tracking.driverLocation = readPoint(record.driverLocation);
+  if (!tracking.store) {
+    tracking.store = {
+      address: "1225 Geddes Ave, Ann Arbor, MI 48109",
+      lat: 42.2780232,
+      lng: -83.7339545,
+    };
+  }
   return { ...order, ...tracking };
 }
 
