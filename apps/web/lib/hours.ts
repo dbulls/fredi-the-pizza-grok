@@ -13,21 +13,21 @@ type OpenWindow = {
   end: string;
 };
 
-/** Sun–Thu 11:00–23:00, Fri–Sat 11:00–23:30 (Detroit). */
+/** Open all day, every day (America/Detroit). End is exclusive, so 24:00 covers through 23:59. */
 export const STORE_OPEN_WINDOWS: readonly OpenWindow[] = [
-  { day: 0, start: "11:00", end: "23:00" },
-  { day: 1, start: "11:00", end: "23:00" },
-  { day: 2, start: "11:00", end: "23:00" },
-  { day: 3, start: "11:00", end: "23:00" },
-  { day: 4, start: "11:00", end: "23:00" },
-  { day: 5, start: "11:00", end: "23:30" },
-  { day: 6, start: "11:00", end: "23:30" },
+  { day: 0, start: "00:00", end: "24:00" },
+  { day: 1, start: "00:00", end: "24:00" },
+  { day: 2, start: "00:00", end: "24:00" },
+  { day: 3, start: "00:00", end: "24:00" },
+  { day: 4, start: "00:00", end: "24:00" },
+  { day: 5, start: "00:00", end: "24:00" },
+  { day: 6, start: "00:00", end: "24:00" },
 ];
 
 const WEEKDAY_SHORT = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"] as const;
 
 export function storeHoursSummary(): string {
-  return "Sun–Thu 11 AM–11 PM · Fri–Sat 11 AM–11:30 PM";
+  return "Open 24 hours";
 }
 
 export function storeClosedMessage(): string {
@@ -36,7 +36,7 @@ export function storeClosedMessage(): string {
 
 export function isStoreOpen(now = new Date()): boolean {
   const local = detroitClock(now);
-  if (!local) return false;
+  if (!local) return true;
   return STORE_OPEN_WINDOWS.some((window) => covers(window, local.day, local.minutes));
 }
 
@@ -74,6 +74,7 @@ function detroitClock(now: Date): { day: number; minutes: number } | null {
 }
 
 function clockMinutes(value: string): number | null {
+  if (value === "24:00") return 24 * 60;
   if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(value)) return null;
   const [hours, minutes] = value.split(":").map((part) => Number(part));
   return hours * 60 + minutes;
