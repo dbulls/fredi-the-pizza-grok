@@ -1100,6 +1100,7 @@
   z-index: auto;
   margin: 0 0 1.15rem;
   padding: 0;
+  scroll-margin-top: 1rem;
   background: transparent;
   box-shadow: none;
 }
