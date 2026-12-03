@@ -67,16 +67,13 @@ export default function HomePage() {
         <div className={styles.heroStage}>
           <div className={styles.heroCopy}>
             <h1 className={styles.brand}>Fredi the Pizza Grok</h1>
-            <p className={styles.headline}>Pies that hit the door hot.</p>
-            <p className={styles.lede}>
-              Neighborhood pizza for delivery or pickup — build yours and we fire the oven.
-            </p>
+            <p className={styles.lede}>Hot pies to campus — delivery or pickup, fired fast.</p>
             <div className={styles.ctaGroup}>
               <a className={styles.ctaPrimary} href="#menu">
-                Order delivery
+                Order now
               </a>
-              <a className={styles.ctaSecondary} href="#menu">
-                Pickup
+              <a className={styles.ctaSecondary} href="#lookup">
+                Track order
               </a>
             </div>
           </div>

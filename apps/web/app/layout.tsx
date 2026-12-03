@@ -1,16 +1,16 @@
 import type { ReactNode } from "react";
 import type { Metadata } from "next";
-import { Bricolage_Grotesque, DM_Sans } from "next/font/google";
+import { Manrope, Syne } from "next/font/google";
 import "leaflet/dist/leaflet.css";
 import "./globals.css";
 
-const display = Bricolage_Grotesque({
+const display = Syne({
   subsets: ["latin"],
   display: "swap",
   variable: "--font-display",
 });
 
-const body = DM_Sans({
+const body = Manrope({
   subsets: ["latin"],
   display: "swap",
   variable: "--font-body",

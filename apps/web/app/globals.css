@@ -1,19 +1,19 @@
 :root {
-  /* Tomato / charcoal / warm stone + olive accent */
-  --color-primary: #c83c1f;
-  --color-primary-press: #a32f18;
-  --color-on-primary: #fffdf8;
-  --color-accent: #5f7340;
-  --color-background: #ebe6dc;
-  --color-foreground: #1c1916;
-  --color-card: #f7f4ee;
-  --color-muted: #ddd6c8;
-  --color-muted-foreground: #5a5348;
-  --color-border: #cfc6b6;
+  /* Geddes Heatwave */
+  --color-primary: #d62818;
+  --color-primary-press: #b21f12;
+  --color-on-primary: #fff8f2;
+  --color-accent: #f0b429;
+  --color-background: #f3f1ec;
+  --color-foreground: #1a1512;
+  --color-card: #fffcf7;
+  --color-muted: #e7e2d8;
+  --color-muted-foreground: #5c534a;
+  --color-border: #d4cdc0;
   --color-danger: #9f1d1d;
-  --color-added: #3d6b3a;
-  --radius: 14px;
-  --shadow: 0 12px 32px rgba(28, 25, 22, 0.08);
+  --color-added: #2a6f4e;
+  --radius: 12px;
+  --shadow: 0 14px 36px rgba(26, 21, 18, 0.09);
 }
 
 /* --font-display / --font-body are set by next/font on <html> */
@@ -36,9 +36,9 @@ body {
 }
 
 main {
-  max-width: 36rem;
-  margin: 0 auto;
-  padding: 1.5rem 1rem 2.5rem;
+  max-width: none;
+  margin: 0;
+  padding: 0;
 }
 
 h1,
