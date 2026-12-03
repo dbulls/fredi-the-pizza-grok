@@ -198,9 +198,8 @@ function ItemEditor({ item, onAdd }: { item: MenuItem; onAdd: MenuListProps["onA
                       checked={on}
                       onChange={() => setAmount(topping.id, on ? "off" : "normal")}
                     />
-                    {topping.name}
+                    <span className={styles.choiceLabel}>{topping.name}</span>
                   </label>
-                  {included ? <span className={styles.muted}>Comes on this</span> : null}
                   {on ? (
                     <select
                       className={styles.amount}
@@ -218,6 +217,7 @@ function ItemEditor({ item, onAdd }: { item: MenuItem; onAdd: MenuListProps["onA
                       ))}
                     </select>
                   ) : null}
+                  {included ? <span className={styles.muted}>Comes on this</span> : null}
                 </div>
               );
             })}
