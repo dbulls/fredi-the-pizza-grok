@@ -21,6 +21,7 @@ import {
   type ScheduleView,
 } from "./schedule";
 import { STORE_ADDRESS, STORE_LOCATION, validateDeliveryAddress } from "./geo";
+import { isStoreOpen, storeClosedMessage } from "./hours";
 import { resolveToppingId } from "./toppings";
 import {
   buildCustomerTracking,
@@ -637,6 +638,10 @@ export async function placeOrder(
   | { ok: true; order: CustomerTracking; accessToken: string }
   | { ok: false; error: string }
 > {
+  if (!isStoreOpen()) {
+    return { ok: false, error: storeClosedMessage() };
+  }
+
   const parsed = parsePlaceOrder(body);
   if ("error" in parsed) return { ok: false, error: parsed.error };
 

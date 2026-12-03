@@ -3,11 +3,13 @@
 import { useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import { looksLikeStreetAddress } from "@/lib/geo";
+import { isStoreOpen, storeClosedMessage } from "@/lib/hours";
 import type { Fulfillment } from "@/lib/types";
 import { AddressSearch } from "./AddressSearch";
 import styles from "./customer.module.css";
 
 const ETA_DEBOUNCE_MS = 450;
+const OPEN_CHECK_MS = 30_000;
 
 type LatLng = { lat: number; lng: number };
 
@@ -46,7 +48,17 @@ export function CheckoutForm({
 }: CheckoutFormProps) {
   const [etaMinutes, setEtaMinutes] = useState<number | null>(null);
   const [estimatePending, setEstimatePending] = useState(false);
+  const [storeOpen, setStoreOpen] = useState(() => isStoreOpen());
   const etaSeq = useRef(0);
+
+  useEffect(() => {
+    function refreshOpen() {
+      setStoreOpen(isStoreOpen());
+    }
+    refreshOpen();
+    const timer = window.setInterval(refreshOpen, OPEN_CHECK_MS);
+    return () => window.clearInterval(timer);
+  }, []);
 
   useEffect(() => {
     if (fulfillment === "pickup") {
@@ -121,12 +133,19 @@ export function CheckoutForm({
     }
   }
 
+  const canSubmit = canPlace && storeOpen;
+
   return (
     <section className={styles.checkoutPanel}>
       <h2 className={styles.heading}>Checkout</h2>
       <p className={styles.checkoutLead}>
         Delivery within 15 miles of 1225 Geddes Ave, or pick up at the shop.
       </p>
+      {!storeOpen ? (
+        <p className={styles.checkoutClosed} role="status" aria-live="polite">
+          {storeClosedMessage()}
+        </p>
+      ) : null}
       <form className={styles.checkoutForm} onSubmit={onSubmit}>
         <fieldset className={`${styles.fieldset} ${styles.fulfillmentFieldset}`}>
           <legend>How do you want it?</legend>
@@ -212,8 +231,12 @@ export function CheckoutForm({
           <button type="button" className={`${styles.button} ${styles.ghostButton}`} disabled={submitting} onClick={onBack}>
             Back
           </button>
-          <button type="submit" className={`${styles.button} ${styles.submit} ${styles.placeOrder}`} disabled={!canPlace}>
-            {submitting ? "Placing order…" : "Place order"}
+          <button
+            type="submit"
+            className={`${styles.button} ${styles.submit} ${styles.placeOrder}`}
+            disabled={!canSubmit}
+          >
+            {submitting ? "Placing order…" : storeOpen ? "Place order" : "Closed now"}
           </button>
         </div>
       </form>

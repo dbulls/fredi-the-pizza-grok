@@ -4,6 +4,7 @@ import { Search } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import { looksLikeStreetAddress } from "@/lib/geo";
+import { isStoreOpen, storeClosedMessage } from "@/lib/hours";
 import type { Fulfillment, MenuItem, Order, PlaceOrderRequest } from "@/lib/types";
 import { CartPanel } from "./CartPanel";
 import { CheckoutForm } from "./CheckoutForm";
@@ -229,6 +230,10 @@ export function CustomerScreen() {
 
   async function placeOrder(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (!isStoreOpen()) {
+      setPlaceError(storeClosedMessage());
+      return;
+    }
     const request: PlaceOrderRequest = {
       customer: customer.trim(),
       address: fulfillment === "delivery" ? address.trim() : "",

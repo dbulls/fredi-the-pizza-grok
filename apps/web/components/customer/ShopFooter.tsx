@@ -1,4 +1,5 @@
 import { STORE_ADDRESS } from "@/lib/geo";
+import { storeHoursSummary } from "@/lib/hours";
 import styles from "./customer.module.css";
 
 const CONTACT_EMAIL = "hello@fredipizza.com";
@@ -11,7 +12,7 @@ export function ShopFooter() {
     <footer className={styles.footer}>
       <div className={styles.footerBrand}>
         <p className={styles.footerName}>Fredi the Pizza Grok</p>
-        <p className={styles.footerHours}>Campus delivery &amp; pickup</p>
+        <p className={styles.footerHours}>Hours: {storeHoursSummary()}</p>
         <p className={styles.footerAddress}>{STORE_ADDRESS}</p>
       </div>
       <nav className={styles.footerLinks} aria-label="Store links">
