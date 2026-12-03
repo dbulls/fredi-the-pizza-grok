@@ -397,7 +397,13 @@ export function CustomerScreen() {
             )}
           </section>
         </div>
-        <aside className={styles.cartColumn}>
+        <aside
+          className={
+            checkoutOpen && cart.length > 0
+              ? `${styles.cartColumn} ${styles.cartColumnCheckout}`
+              : styles.cartColumn
+          }
+        >
           <CartPanel
             lines={cart}
             checkoutOpen={checkoutOpen}

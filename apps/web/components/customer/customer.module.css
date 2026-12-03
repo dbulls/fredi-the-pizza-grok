@@ -196,10 +196,53 @@
   box-shadow: var(--shadow);
 }
 
+/* Checkout mode: compact cart stays put; form scrolls underneath without stacking overlap. */
+.cartColumnCheckout {
+  gap: 0.75rem;
+  overflow: hidden;
+}
+
+.cartColumnCheckout .cartPanel {
+  flex: 0 0 auto;
+}
+
+.cartColumnCheckout .checkoutPanel {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding-right: 0.15rem;
+}
+
 .cartColumn .section,
 .cartColumn .cartPanel,
 .cartColumn .checkoutPanel {
   margin-top: 0;
+}
+
+.cartPanelCompact {
+  gap: 0;
+}
+
+.cartCompactRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.35rem 0.85rem;
+}
+
+.cartPanelCompact .heading {
+  margin: 0;
+  font-size: 1.35rem;
+}
+
+.cartCompactMeta {
+  margin: 0;
+  font-size: 0.98rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: var(--color-muted-foreground);
 }
 
 .section {
@@ -258,12 +301,21 @@
   }
 
   .cartColumn {
-    position: sticky;
-    top: 0;
+    position: relative;
+    top: auto;
     order: 0;
     max-height: none;
     z-index: 2;
     padding: 0.9rem 0.95rem 1rem;
+  }
+
+  .cartColumnCheckout {
+    max-height: none;
+    overflow: visible;
+  }
+
+  .cartColumnCheckout .checkoutPanel {
+    overflow: visible;
   }
 }
 
@@ -1310,20 +1362,21 @@
 }
 
 .addressList {
-  position: absolute;
-  z-index: 8;
-  left: 0;
-  right: 0;
-  top: calc(100% + 0.3rem);
-  margin: 0;
+  /* In-flow so suggestions never paint over checkout fields in the sticky column. */
+  position: relative;
+  z-index: 1;
+  left: auto;
+  right: auto;
+  top: auto;
+  margin: 0.4rem 0 0;
   padding: 0.3rem;
   list-style: none;
   border: 1px solid color-mix(in srgb, var(--color-border) 80%, transparent);
   border-radius: 14px;
   background: var(--color-card);
-  max-height: 15.5rem;
+  max-height: 12rem;
   overflow: auto;
-  box-shadow: 0 14px 32px rgba(69, 10, 10, 0.12);
+  box-shadow: var(--shadow);
 }
 
 .addressOption {

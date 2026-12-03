@@ -17,6 +17,22 @@ type CartPanelProps = {
 
 export function CartPanel({ lines, checkoutOpen, onQuantity, onRemove, onPlace }: CartPanelProps) {
   const reduceMotion = useReducedMotion();
+  const itemCount = lines.reduce((sum, line) => sum + line.quantity, 0);
+
+  // Compact summary while checkout is open so the form isn't stacked under a tall cart.
+  if (checkoutOpen && lines.length > 0) {
+    return (
+      <section className={`${styles.cartPanel} ${styles.cartPanelCompact}`} aria-label="Cart summary">
+        <div className={styles.cartCompactRow}>
+          <h2 className={styles.heading}>Cart</h2>
+          <p className={styles.cartCompactMeta}>
+            {itemCount} {itemCount === 1 ? "item" : "items"} · {formatDollars(cartTotal(lines))}
+          </p>
+        </div>
+      </section>
+    );
+  }
+
   return (
     <section className={styles.cartPanel}>
       <h2 className={styles.heading}>Cart</h2>
@@ -93,16 +109,14 @@ export function CartPanel({ lines, checkoutOpen, onQuantity, onRemove, onPlace }
             <p className={styles.total} aria-live="polite">
               Total {formatDollars(cartTotal(lines))}
             </p>
-            {checkoutOpen ? null : (
-              <motion.button
-                type="button"
-                className={`${styles.button} ${styles.submit} ${styles.placeOrder}`}
-                whileTap={reduceMotion ? undefined : { scale: 0.98 }}
-                onClick={onPlace}
-              >
-                Place order
-              </motion.button>
-            )}
+            <motion.button
+              type="button"
+              className={`${styles.button} ${styles.submit} ${styles.placeOrder}`}
+              whileTap={reduceMotion ? undefined : { scale: 0.98 }}
+              onClick={onPlace}
+            >
+              Place order
+            </motion.button>
           </div>
         </div>
       )}
