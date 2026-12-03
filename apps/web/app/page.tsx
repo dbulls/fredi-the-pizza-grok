@@ -70,10 +70,10 @@ export default function HomePage() {
             <p className={styles.lede}>Hot pies to campus — delivery or pickup, fired fast.</p>
             <div className={styles.ctaGroup}>
               <a className={styles.ctaPrimary} href="#menu">
-                Order now
+                Delivery
               </a>
-              <a className={styles.ctaSecondary} href="#lookup">
-                Track order
+              <a className={styles.ctaSecondary} href="#menu">
+                Pickup
               </a>
             </div>
           </div>

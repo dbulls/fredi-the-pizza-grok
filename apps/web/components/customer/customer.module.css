@@ -76,10 +76,11 @@
 .brand {
   margin: 0 0 0.85rem;
   font-family: var(--font-display), ui-sans-serif, sans-serif;
-  font-size: clamp(2.85rem, 7.5vw, 5.35rem);
+  font-size: clamp(2.65rem, 6.5vw, 4.75rem);
   font-weight: 800;
-  letter-spacing: -0.055em;
-  line-height: 0.95;
+  font-stretch: normal;
+  letter-spacing: -0.02em;
+  line-height: 1.05;
   color: var(--color-foreground);
 }
 
@@ -1053,9 +1054,9 @@
 }
 
 .trackerDock {
-  position: sticky;
-  top: 0;
-  z-index: 6;
+  position: static;
+  top: auto;
+  z-index: auto;
   margin: 0 0 1.15rem;
   padding: 0;
   background: transparent;

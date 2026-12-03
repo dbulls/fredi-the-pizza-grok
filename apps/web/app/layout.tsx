@@ -8,12 +8,14 @@ const display = Syne({
   subsets: ["latin"],
   display: "swap",
   variable: "--font-display",
+  adjustFontFallback: false,
 });
 
 const body = Manrope({
   subsets: ["latin"],
   display: "swap",
   variable: "--font-body",
+  adjustFontFallback: false,
 });
 
 export const metadata: Metadata = {
