@@ -249,15 +249,18 @@ const suggestCache = new Map<string, SuggestCacheEntry>();
 const SUGGEST_TTL_MS = 10 * 60 * 1000;
 let lastPhotonAt = 0;
 
+/** Approximate Michigan bounding box for Photon (minLon,minLat,maxLon,maxLat). */
+const MICHIGAN_BBOX = "-90.6,41.6,-82.1,48.3";
+
 /**
- * Free OSM autocomplete via Photon (komoot). Biased toward the shop.
- * Prefer street-level hits with a house number when available.
+ * Free OSM autocomplete via Photon (komoot). Michigan-only results,
+ * biased toward the shop. Prefer street-level hits with a house number.
  */
 export async function suggestAddresses(query: string): Promise<AddressSuggestion[]> {
   const trimmed = query.trim().replace(/\s+/g, " ");
   if (trimmed.length < 3) return [];
 
-  const key = normalizeAddress(trimmed);
+  const key = `mi:${normalizeAddress(trimmed)}`;
   const cached = suggestCache.get(key);
   if (cached && Date.now() - cached.at < SUGGEST_TTL_MS) {
     return cached.suggestions;
@@ -269,10 +272,12 @@ export async function suggestAddresses(query: string): Promise<AddressSuggestion
 
   const url = new URL("https://photon.komoot.io/api/");
   url.searchParams.set("q", trimmed);
-  url.searchParams.set("limit", "6");
+  // Over-fetch, then keep Michigan-only street hits.
+  url.searchParams.set("limit", "15");
   url.searchParams.set("lang", "en");
   url.searchParams.set("lat", String(STORE_LOCATION.lat));
   url.searchParams.set("lon", String(STORE_LOCATION.lng));
+  url.searchParams.set("bbox", MICHIGAN_BBOX);
 
   try {
     const response = await fetch(url, {
@@ -296,6 +301,7 @@ export async function suggestAddresses(query: string): Promise<AddressSuggestion
       const lng = Number(geometry.coordinates[0]);
       const lat = Number(geometry.coordinates[1]);
       if (!Number.isFinite(lat) || !Number.isFinite(lng)) continue;
+      if (!isMichiganResult(properties, lat, lng)) continue;
 
       const label = formatPhotonLabel(properties);
       if (!label) continue;
@@ -323,6 +329,27 @@ export async function suggestAddresses(query: string): Promise<AddressSuggestion
   } catch {
     return [];
   }
+}
+
+function isMichiganResult(
+  properties: Record<string, unknown>,
+  lat: number,
+  lng: number,
+): boolean {
+  const state = str(properties.state).toLowerCase();
+  if (state === "michigan" || state === "mi") return true;
+  if (state && state !== "michigan" && state !== "mi") return false;
+
+  // No state field — fall back to Michigan bbox + US country when present.
+  const country = str(properties.country).toLowerCase();
+  const countryCode = str(properties.countrycode).toLowerCase();
+  if (country && !country.includes("united states") && country !== "usa" && country !== "us") {
+    return false;
+  }
+  if (countryCode && countryCode !== "us") return false;
+
+  const [minLon, minLat, maxLon, maxLat] = MICHIGAN_BBOX.split(",").map(Number);
+  return lng >= minLon && lng <= maxLon && lat >= minLat && lat <= maxLat;
 }
 
 function formatPhotonLabel(properties: Record<string, unknown>): string | null {
